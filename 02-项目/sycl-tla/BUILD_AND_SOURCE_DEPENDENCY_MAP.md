@@ -4,7 +4,7 @@
 
 ## 0. 总结论
 
-这个项目本质上是一个 header-only 的 SYCL/CUDA 模板库。顶层真正长期存在的核心目标是 `CUTLASS` 这个 `INTERFACE` 头文件库；examples、tests、benchmarks、tools 只是把 `include/`、`applications/`、`tools/util/include/` 里的模板和工具头文件编译成可运行的样例、测试、基准程序或实例库。
+这个项目本质上是一个 header-only 的 SYCL/CUDA 模板库。顶层真正长期存在的核心目标是 `CUTLASS` 这个 `INTERFACE` 头文件库；examples、tests、benchmarks、tools 只是把 `include/`、`applications/`、`tools/util/include/` 里的模板和工具头文件编译成可运行的样例、测试、基准程序或实例库。其中 benchmarks 还会先通过 `cmake/googlebenchmark.cmake` 准备 `benchmark::benchmark`，再把它链接到各个 benchmark runner。
 
 ```mermaid
 flowchart TD
@@ -81,7 +81,9 @@ flowchart TD
 | `CUTLASS_ENABLE_TESTS` | 顶层项目默认 `ON` | 控制 `test/`。 |
 | `CUTLASS_ENABLE_GTEST_UNIT_TESTS` | 等于 `CUTLASS_ENABLE_TESTS` | 控制 GTest 单元测试和 `googletest` 获取。 |
 | `CUTLASS_ENABLE_SELF_CONTAINED_INCLUDES_CHECK` | `ON` | 非 SYCL 时构建 header 自包含检查。 |
-| `CUTLASS_ENABLE_BENCHMARKS` | `ON` | 控制 `benchmarks/` 并拉取 Google Benchmark。 |
+| `CUTLASS_ENABLE_BENCHMARKS` | `ON` | 控制 `benchmarks/`。为 `ON` 时顶层先 include `cmake/googlebenchmark.cmake` 准备 `benchmark::benchmark`，再 `add_subdirectory(benchmarks)`。 |
+| `GOOGLEBENCHMARK_DIR` | 空 | `cmake/googlebenchmark.cmake` 使用。非空时把 FetchContent 的 Google Benchmark source 覆盖到本地目录。 |
+| `GBENCH_REPOSITORY` | `https://github.com/google/benchmark.git` | `cmake/googlebenchmark.cmake` 使用。控制 FetchContent 拉取 Google Benchmark 的仓库地址。 |
 | `CUTLASS_ENABLE_CUBLAS`, `CUTLASS_ENABLE_CUDNN` | `OFF` 后由 find 结果刷新 | 控制是否向 `CUTLASS` 暴露 `CUTLASS_ENABLE_CUBLAS/CUDNN` 宏并链接 imported targets。 |
 
 ## 2. CMake helper 文件职责
@@ -111,7 +113,7 @@ flowchart LR
 | `cuBLAS.cmake` | 查找 `cublas` 和 `cublasLt`，创建 `nvidia::cublas`。 |
 | `cuDNN.cmake` | 查找 `cudnn`，创建 `nvidia::cudnn`。 |
 | `cmake/googletest.cmake` | 用 `FetchContent` 拉取 GoogleTest v1.14.0，提供 `GTest::gtest`。 |
-| `cmake/googlebenchmark.cmake` | 用 `FetchContent` 拉取 Google Benchmark v1.9.5，提供 `benchmark::benchmark`。 |
+| `cmake/googlebenchmark.cmake` | 用 `FetchContent` 拉取 Google Benchmark v1.9.5，或通过 `GOOGLEBENCHMARK_DIR` 使用本地源码；设置 `BENCHMARK_ENABLE_ASSEMBLY_TESTS=OFF` 并强制 `BENCHMARK_ENABLE_TESTING=OFF`；IntelLLVM 下压低 benchmark 源码 warning；最终提供 `benchmark::benchmark` 和 `benchmark_main`，本项目 wrapper 主要链接 `benchmark::benchmark`。 |
 | `customConfigs.cmake` | profiler-based regression 的配置，必要时调用 `python/cutlass_library/generator.py` 生成 kernel filter 和 test list。 |
 | `cmake/CTestTestfile.configure.cmake` | `cutlass_add_executable_tests()` 用它生成每个 target 的 CTest 包装文件，并按 `CUTLASS_TEST_SETS` 过滤。 |
 | `cmake/CTestTestfile.test.configure.cmake` | 每个测试用例最终展开为 `add_test()`。 |
@@ -178,7 +180,8 @@ flowchart TD
   EXEBASE --> BENCH["benchmark targets"]
 
   GTEST["GTest::gtest"] --> TESTS
-  GBENCH["benchmark::benchmark"] --> BENCH
+  GBFILE["cmake/googlebenchmark.cmake<br/>FetchContent"] --> GBENCH["benchmark::benchmark"]
+  GBENCH --> BENCH
   ONEMKL["oneMKL / MKL::MKL"] --> EXAMPLES
   ONEMKL --> TESTS
   ONEMKL --> BENCH
@@ -196,9 +199,10 @@ flowchart TD
 | --- | --- | --- | --- |
 | `cutlass_add_library()` | `CUDA.cmake` 或 `SYCL.cmake` | library/object/shared/static | 都会调用 `cutlass_apply_standard_compile_options()`；CUDA 路线还会加 gencode flags。 |
 | `cutlass_add_executable()` | `CUDA.cmake` 或 `SYCL.cmake` | executable | 都会链接 `CUTLASS`；CUDA 路线设置 CUDA runtime；SYCL 路线把 `.cu` 当 CXX。 |
-| `cutlass_add_executable_tests()` | 顶层 `CMakeLists.txt` | custom test target + CTest entries + 可选 install | 生成 `test_<name>`、`c<name>` 类测试入口，并挂到 `DEPENDEES`。 |
+| `cutlass_add_executable_tests()` | 顶层 `CMakeLists.txt` | custom run target + CTest entries + 可选 install | 不创建 executable；它把已有 executable 包装成 `make <name>`/`ctest -R c<name>` 可运行目标，并按 `TEST_COMMAND_OPTIONS` 展开多组命令行。 |
 | `cutlass_example_add_executable()` | `examples/CMakeLists.txt` | example executable + test wrapper | 链接 `CUTLASS`, `cutlass_tools_util_includes`, 可选 cuBLAS/CUDA；SYCL 时加 oneMKL/DPCPP。 |
 | `cutlass_test_unit_add_executable()` | `test/unit/CMakeLists.txt` | GTest executable + CTest wrapper | 链接 `cutlass_test_unit_infra`、`cutlass_test_unit_infra_lib`；SYCL 时加 oneMKL/DPCPP。 |
+| `cutlass_benchmark_add_suite()` | `benchmarks/CMakeLists.txt` | benchmark custom target 分组 | 不编译源码；创建完整名和短名两个 suite target，并把 suite 挂到总聚合 target 或父 suite。 |
 | `cutlass_benchmark_add_executable()` | `benchmarks/CMakeLists.txt` | benchmark executable + CTest wrapper | 链接 `CUTLASS`, `cutlass_tools_util_includes`, `benchmark::benchmark` 和额外 libs；SYCL 时加 oneMKL/DPCPP。 |
 | `cutlass_add_cutlass_library()` | `tools/library/CMakeLists.txt` | object library + shared/static library | 把源文件先编译到 object target，再喂给 `cutlass_library` 和 `cutlass_library_static`。 |
 
@@ -214,7 +218,7 @@ flowchart TD
   Tools -->|ON| T["add_subdirectory(tools)"]
   Examples -->|ON| E["add_subdirectory(examples)<br/>test_all -> test_examples"]
   Tests -->|ON| U["add_subdirectory(test)<br/>test_all -> test_unit"]
-  Bench -->|ON| B["include googlebenchmark<br/>add_subdirectory(benchmarks)"]
+  Bench -->|ON| B["include(cmake/googlebenchmark.cmake)<br/>FetchContent -> benchmark::benchmark<br/>add_subdirectory(benchmarks)"]
 
   T --> T1["tools/util 总是加入"]
   T --> T2["tools/copy_debug<br/>SYCL + Intel"]
@@ -351,28 +355,212 @@ flowchart TD
 
 ### 5.4 `benchmarks/`
 
-`benchmarks/CMakeLists.txt` 创建两个聚合 target：`cutlass_benchmarks` 和 `benchmarks`。`cutlass_benchmark_add_suite()` 建 suite target；`cutlass_benchmark_add_executable()` 建 executable、链接 Google Benchmark、注册测试命令。
+benchmark 的入口分成两段。顶层 `CMakeLists.txt` 在 `CUTLASS_ENABLE_BENCHMARKS=ON` 时先 include `cmake/googlebenchmark.cmake`，这个 helper 用 FetchContent 准备 Google Benchmark v1.9.5，并导出 `benchmark::benchmark`；随后才进入 `benchmarks/`。因此 benchmark 目录里可以直接在 `target_link_libraries()` 中链接 `benchmark::benchmark`，不需要自己再查找或下载 Google Benchmark。
+
+`benchmarks/CMakeLists.txt` 创建两个总聚合 target：`cutlass_benchmarks` 和 `benchmarks`。`cutlass_benchmark_add_suite()` 负责建 suite/custom target；`cutlass_benchmark_add_executable()` 负责建 executable、链接 Google Benchmark、挂到 suite，并通过 `cutlass_add_executable_tests()` 生成 CTest 包装命令。
 
 ```mermaid
 flowchart TD
-  B["benchmarks/CMakeLists.txt"] --> G["gemm"]
-  B --> FA{"SYCL_INTEL_TARGET"}
-  FA -->|yes| F["flash_attention"]
-  FA -->|yes| GL["gemm/legacy"]
-  G --> BG["cutlass_benchmarks_gemm"]
-  F --> BF["cutlass_benchmarks_flash_attention"]
-  GL --> BGL["cutlass_benchmarks_gemm_legacy"]
+  Root["顶层 CMakeLists.txt<br/>CUTLASS_ENABLE_BENCHMARKS"] --> GB["cmake/googlebenchmark.cmake<br/>FetchContent Google Benchmark v1.9.5"]
+  GB --> BMT["benchmark::benchmark"]
+  Root --> B["add_subdirectory(benchmarks)"]
+
+  B --> Agg["cutlass_benchmarks / benchmarks<br/>总聚合 target"]
+  B --> G["gemm<br/>总是加入"]
+  B --> Intel{"SYCL_INTEL_TARGET"}
+  Intel -->|yes| F["flash_attention"]
+  Intel -->|yes| GL["gemm/legacy"]
+
+  G --> GS["cutlass_benchmarks_gemm suite"]
+  F --> FS["cutlass_benchmarks_flash_attention suite"]
+  GL --> GLS["cutlass_benchmarks_gemm_legacy suite<br/>当前 executable 挂到 gemm suite"]
+
+  BMT --> GE["benchmark executable"]
+  GS --> GE
+  FS --> GE
+  GLS --> GE
 ```
+
+benchmark wrapper 的关键流程：
+
+| 步骤 | 位置 | 作用 |
+| --- | --- | --- |
+| 1 | 顶层 `CMakeLists.txt` | `CUTLASS_ENABLE_BENCHMARKS=ON` 时 include `cmake/googlebenchmark.cmake`，再 `add_subdirectory(benchmarks)`。 |
+| 2 | `cmake/googlebenchmark.cmake` | `FetchContent_Declare(googlebenchmark ... v1.9.5)`，支持 `GOOGLEBENCHMARK_DIR` 本地覆盖，设置 Google Benchmark 自身 testing/assembly testing 选项，导出 `benchmark::benchmark`。 |
+| 3 | `benchmarks/CMakeLists.txt` | 建 `cutlass_benchmarks` 和 `benchmarks` 两个总聚合 target。 |
+| 4 | `cutlass_benchmark_add_suite()` | 为每个 suite 建两个 custom target：完整名如 `cutlass_benchmarks_gemm`，短名如 `benchmarks_gemm`；如果传 `SUPERSUITE`，会挂到上层 suite。 |
+| 5 | `cutlass_benchmark_add_executable()` | 要求传入 `SUITE`；调用 `cutlass_add_executable()` 创建 runner；链接 `CUTLASS`、`cutlass_tools_util_includes`、`benchmark::benchmark`、可选 cuBLAS/CUDA 和额外 libs；include `${CUTLASS_APPLICATIONS_DIR}` 和额外 include。 |
+| 6 | SYCL 附加 | `CUTLASS_ENABLE_SYCL=ON` 时给 benchmark runner 调 `add_onemkl_to_target()` 和 `add_sycl_to_target()`，所以 benchmark executable 也走 DPC++/SYCL 参数。 |
+| 7 | 测试包装 | `cutlass_benchmark_add_executable()` 最后调用 `cutlass_add_executable_tests()`，把 `TEST_COMMAND_OPTIONS` 中的 input config 展开成 CTest/custom target 命令。 |
+| 8 | 安装 | benchmark executable 会安装到 `${CMAKE_INSTALL_BINDIR}`。 |
+
+#### `cmake/googlebenchmark.cmake` 为什么看起来没有用到
+
+`cmake/googlebenchmark.cmake` 不是在 `benchmarks/CMakeLists.txt` 里 include 的，而是在顶层 `CMakeLists.txt` 里：
+
+```cmake
+if (CUTLASS_ENABLE_BENCHMARKS)
+  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/googlebenchmark.cmake)
+  add_subdirectory(benchmarks)
+endif()
+```
+
+它的作用发生在 configure 阶段：通过 `FetchContent_MakeAvailable(googlebenchmark)` 把 Google Benchmark 子项目加入当前构建，并创建可被链接的 CMake target，例如 `benchmark::benchmark`。
+
+benchmark 子目录真正“用到”它的地方是这里：
+
+```cmake
+target_link_libraries(
+  ${NAME}
+  PRIVATE
+  CUTLASS
+  cutlass_tools_util_includes
+  benchmark::benchmark
+  ${__LIBRARIES}
+)
+```
+
+所以关系是间接的：
+
+```text
+cmake/googlebenchmark.cmake
+  -> FetchContent_MakeAvailable(googlebenchmark)
+  -> 创建 benchmark::benchmark
+benchmarks/CMakeLists.txt
+  -> target_link_libraries(... benchmark::benchmark ...)
+```
+
+如果顶层不先 include `cmake/googlebenchmark.cmake`，后面 benchmark wrapper 里链接 `benchmark::benchmark` 时就没有这个 target，配置或生成阶段会失败。
+
+#### `cutlass_benchmark_add_suite()` 是什么
+
+`cutlass_benchmark_add_suite(NAME [SUPERSUITE parent])` 只负责创建 benchmark 分组 target，不负责编译源码。
+
+它做三件事：
+
+1. 创建完整名 custom target，例如 `cutlass_benchmarks_gemm`。
+2. 去掉 `cutlass_` 前缀，再创建一个短名 custom target，例如 `benchmarks_gemm`。
+3. 如果没有 `SUPERSUITE`，就把这两个 suite 挂到总聚合 target：`cutlass_benchmarks` 和 `benchmarks`；如果有 `SUPERSUITE`，就挂到父 suite。
+
+例子：
+
+```cmake
+cutlass_benchmark_add_suite(cutlass_benchmarks_gemm)
+```
+
+会创建：
+
+```text
+cutlass_benchmarks_gemm
+benchmarks_gemm
+```
+
+并建立：
+
+```text
+cutlass_benchmarks -> cutlass_benchmarks_gemm
+benchmarks -> benchmarks_gemm
+```
+
+带父 suite 的例子：
+
+```cmake
+cutlass_benchmark_add_suite(
+  cutlass_benchmarks_flash_attention_decode
+  SUPERSUITE cutlass_benchmarks_flash_attention
+)
+```
+
+会把 decode suite 挂到 flash_attention suite 下面。这样用户可以构建大集合，也可以只构建某个子集合。
+
+#### `cutlass_add_executable_tests()` 是什么
+
+`cutlass_add_executable_tests(NAME TARGET ...)` 也不创建 executable。它接收一个已经存在的 executable target，把它包装成：
+
+- 可以通过 `make <name>` 或 Ninja 同名 target 运行的 custom target。
+- 可以通过 `ctest -R c<name>` 运行的 CTest 测试。
+- 可选的安装后测试文件。
+
+它的核心流程是：
+
+1. 根据 `TARGET` 找到实际 executable 路径。
+2. 读取 `TEST_COMMAND_OPTIONS`。这里传的是“变量名列表”，函数内部再解引用变量内容。
+3. 为每组命令行参数生成一个 custom target。
+4. 生成 `ctest/c<name>/CTestTestfile.c<name>.cmake`。
+5. include 这个生成的 CTest 文件，让当前 build tree 里立刻能跑 `ctest`。
+6. 根据 `DEPENDS` / `DEPENDEES` 建立依赖。
+7. 如果启用安装测试，则额外生成 install 版本的 CTest 文件。
+
+benchmark 里的典型例子是：
+
+```cmake
+set(CONFIG_FILE_INTEL_SMALL
+  --config_file=${CUTLASS_DIR}/benchmarks/device/bmg/input_files/input_small_gemm.in
+)
+
+cutlass_benchmark_add_executable(
+  cutlass_benchmarks_gemm_sycl
+  main.cpp
+  SUITE cutlass_benchmarks_gemm
+  TEST_COMMAND_OPTIONS
+  CONFIG_FILE_INTEL_SMALL
+)
+```
+
+内部会变成：
+
+```text
+cutlass_add_executable_tests(
+  benchmarks_gemm_sycl
+  cutlass_benchmarks_gemm_sycl
+  TEST_COMMAND_OPTIONS CONFIG_FILE_INTEL_SMALL
+)
+```
+
+最终得到的效果是：
+
+```text
+benchmark executable:
+  cutlass_benchmarks_gemm_sycl
+
+custom run target:
+  benchmarks_gemm_sycl
+
+CTest test:
+  cbenchmarks_gemm_sycl
+
+运行参数:
+  --config_file=.../benchmarks/device/bmg/input_files/input_small_gemm.in
+```
+
+如果 `TEST_COMMAND_OPTIONS` 里传多组变量名，它会为每组 config 生成一个单独的运行 target，并额外创建一个聚合 target，把这些 case 串起来。
 
 | CMakeLists | 目标 | 说明 |
 | --- | --- | --- |
 | `benchmarks/gemm` | `cutlass_benchmarks_gemm_sycl` 或 `cutlass_benchmarks_gemm_cuda` | SYCL 编译 `main.cpp`，CUDA 编译 `main.cu`；Intel SYCL 默认使用 BMG small config。 |
-| `benchmarks/gemm/legacy` | `cutlass_benchmarks_gemm_sycl_legacy` 或 `cutlass_benchmarks_gemm_cuda_legacy` | 使用 PVC/BMG/sglang/mixed-dtype 等 input file。 |
-| `benchmarks/flash_attention` | `decode_lib`, `prefill_lib`, `cutlass_benchmarks_flash_attention_decode_xe`, `cutlass_benchmarks_flash_attention_prefill_xe` | 当前 FA benchmark 把 decode/prefill cases 先编为 shared libs，再由 `main.cpp` executable 链接。 |
+| `benchmarks/gemm/legacy` | `cutlass_benchmarks_gemm_sycl_legacy` 或 `cutlass_benchmarks_gemm_cuda_legacy` | 只在 `SYCL_INTEL_TARGET` 时由上层加入；使用 PVC/BMG/sglang/mixed-dtype 等 input file。当前代码虽然创建了 `cutlass_benchmarks_gemm_legacy` suite，但 executable 的 `SUITE` 参数写成 `cutlass_benchmarks_gemm`，所以依赖实际挂到 gemm suite 下。 |
+| `benchmarks/flash_attention` | `decode_lib`, `prefill_lib`, `cutlass_benchmarks_flash_attention_decode_xe`, `cutlass_benchmarks_flash_attention_prefill_xe` | 只在 `SYCL_INTEL_TARGET` 时加入。decode/prefill benchmark case 先编成 shared libs，再由 `main.cpp` runner 链接；shared libs 链接 `benchmark::benchmark`、`CUTLASS`、util 和 oneMKL，并只调用 `add_sycl_include_directories_to_target()` 补 SYCL include。 |
 | `benchmarks/flash_attention/legacy` | legacy suite 聚合 | 加入 prefill、prefill cachedKV、decode 三个 legacy 子目录。 |
 | `benchmarks/flash_attention/legacy/flash_attention_decode` | `decode_h64_legacy`, `decode_h96_legacy`, `decode_h128_legacy`, `decode_h192_legacy`, `cutlass_benchmarks_flash_attention_decode_legacy_xe` | 各 head dim benchmark case 编成 shared libs，再链接到 runner。 |
 | `benchmarks/flash_attention/legacy/flash_attention_prefill` | `cutlass_benchmarks_flash_attention_prefill_legacy_xe` | 使用 PVC/BMG input config。 |
 | `benchmarks/flash_attention/legacy/flash_attention_prefill_cachedKV` | `cutlass_benchmarks_flash_attention_prefill_cachedkv_legacy_xe` | 使用 BMG cachedKV input config。 |
+
+一个 GEMM benchmark 的典型编译路径是：
+
+```text
+cmake/googlebenchmark.cmake
+  -> FetchContent_MakeAvailable(googlebenchmark)
+  -> benchmark::benchmark
+benchmarks/CMakeLists.txt
+  -> cutlass_benchmark_add_suite(cutlass_benchmarks_gemm)
+benchmarks/gemm/CMakeLists.txt
+  -> cutlass_benchmark_add_executable(cutlass_benchmarks_gemm_sycl/cuda ...)
+    -> cutlass_add_executable(...)
+      -> add_executable(...)
+    -> target_link_libraries(... CUTLASS util benchmark::benchmark ...)
+    -> SYCL: add_onemkl_to_target() + add_sycl_to_target()
+    -> cutlass_add_executable_tests(... TEST_COMMAND_OPTIONS CONFIG_FILE_...)
+```
 
 ## 6. 源码目录职责
 
@@ -409,7 +597,125 @@ flowchart TD
 | `cmake` | CMake helper、CTest 模板、package config。 | 被顶层 CMake include/configure，不产生业务可执行文件。 |
 | `docs`, `media` | 文档和图片资源。 | 不参与 C++ 编译。 |
 
-### 6.3 `include/cute`
+### 6.3 `include/cute` 和 `include/cutlass` 的关系
+
+`include/cute` 更像一套“张量布局代数语言”：它负责描述 `Shape`、`Stride`、`Layout`、`Tensor`、tile 分块、copy atom、MMA atom 等底层概念。它本身不关心“这是 GEMM 还是 Conv”，只关心一个逻辑坐标如何映射到内存 offset、一个 tile 如何被线程/子组切分、一个硬件 MMA/copy primitive 如何被组合起来。
+
+`include/cutlass` 是算子层：它用 CuTe 这些底层概念去搭 GEMM、Conv、epilogue、kernel、device adapter、scheduler 等高层模板。所以依赖方向是：
+
+```text
+include/cutlass 依赖 include/cute
+include/cute 不依赖 include/cutlass
+```
+
+真实例子可以看 `examples/01_bmg_gemm_with_collective_builder/01_bmg_gemm_with_collective_builder.cpp`。用户在 example 里写的是 CUTLASS GEMM：
+
+```cpp
+using LayoutA = cutlass::layout::RowMajor;
+using LayoutB = cutlass::layout::RowMajor;
+using LayoutC = cutlass::layout::RowMajor;
+using LayoutD = cutlass::layout::RowMajor;
+
+using TileShape = Shape<_256, _256, _32>;
+```
+
+这里 `cutlass::layout::RowMajor` 是 CUTLASS 的矩阵布局标签，表达用户希望 A/B/C/D 都按 row-major 存储；而 `Shape<_256, _256, _32>` 是 CuTe 类型，表达 workgroup 级 GEMM tile 的 `M x N x K = 256 x 256 x 32`。
+
+接着 example 用 CUTLASS builder 创建 mainloop 和 epilogue：
+
+```cpp
+using CollectiveMainloop = cutlass::gemm::collective::CollectiveBuilder<
+  cutlass::arch::IntelXe, cutlass::arch::OpClassTensorOp,
+  ElementInputA, LayoutA, AlignmentA,
+  ElementInputB, LayoutB, AlignmentB,
+  ElementAccumulator,
+  TileShape, Shape<_1, _1, _1>,
+  cutlass::gemm::collective::StageCountAuto,
+  cutlass::gemm::collective::KernelScheduleAuto
+>::CollectiveOp;
+
+using GemmKernel = cutlass::gemm::kernel::GemmUniversal<
+  Shape<int, int, int, int>,
+  CollectiveMainloop,
+  CollectiveEpilogue
+>;
+
+using Gemm = cutlass::gemm::device::GemmUniversalAdapter<GemmKernel>;
+```
+
+这段的层次是：
+
+```text
+cute::Shape / cute::Stride / cute::Layout
+  -> CUTLASS CollectiveBuilder 选择 mainloop/epilogue
+  -> CUTLASS GemmUniversal 组成 kernel
+  -> CUTLASS GemmUniversalAdapter 提供 host 侧调用接口
+```
+
+再看 stride。example 初始化数据时会调用：
+
+```cpp
+stride_A = cutlass::make_cute_packed_stride(StrideA{}, cute::make_shape(M, K, L));
+stride_B = cutlass::make_cute_packed_stride(StrideB{}, cute::make_shape(N, K, L));
+stride_C = cutlass::make_cute_packed_stride(StrideC{}, cute::make_shape(M, N, L));
+stride_D = cutlass::make_cute_packed_stride(StrideD{}, cute::make_shape(M, N, L));
+```
+
+`cutlass::layout::RowMajor` 会先在 `include/cutlass/detail/layout.hpp` 中被翻译成 CuTe stride 类型。例如 A 矩阵的 row-major 映射是：
+
+```cpp
+TagToStrideA<layout::RowMajor>
+  -> cute::Stride<int64_t, cute::Int<1>, int64_t>
+```
+
+对 A 的逻辑模式 `[M, K, L]` 来说，packed row-major 的 offset 就是：
+
+```text
+A[m, k, l] = base + m * K + k + l * M * K
+```
+
+如果 example 默认 `M=5120, N=4096, K=4096, L=1`，则：
+
+```text
+A row-major stride = (4096, 1, 0)
+A[m, k] = base + m * 4096 + k
+
+B row-major 在 GEMM 内部按 [N, K, L] 看待
+B row-major stride = (1, 4096, 0)
+B[n, k] = base + n + k * 4096
+
+C/D row-major stride = (4096, 1, 0)
+C[m, n] = base + m * 4096 + n
+```
+
+所以你看到 `include/cute` 里面大量是布局、shape、stride、swizzle，是因为 CUTLASS 需要用它们精确表达“矩阵元素在哪、tile 怎么切、线程怎么拿数据、MMA primitive 怎么组合”。GEMM 这个高层算子是在 `include/cutlass` 中组织起来的，但它的底层几何和访存语言来自 CuTe。
+
+### 6.4 常见术语
+
+| 术语 | 含义 |
+| --- | --- |
+| GEMM | General Matrix Multiply，通用矩阵乘。常见形式是 `D = alpha * A * B + beta * C`，也可以带 batch/grouped/split-K 等变体。 |
+| CuTe | CUTLASS 使用的底层张量布局和 tiling 抽象库。核心概念包括 `Shape`, `Stride`, `Layout`, `Tensor`, `TiledMMA`, `TiledCopy`。 |
+| Shape | 逻辑维度，例如 GEMM problem shape `(M, N, K, L)`，或者 tile shape `(_256, _256, _32)`。 |
+| Stride | 每个逻辑维度前进一步时，内存 offset 增加多少。例如 row-major A 的 stride 通常是 `(K, 1, batch_stride)`。 |
+| Layout | `Shape + Stride` 组成的坐标映射：给定逻辑坐标，算出线性 offset。 |
+| Tile | 把大矩阵切成小块。比如 `TileShape = Shape<_256, _256, _32>` 表示一个 workgroup 处理的 GEMM 子问题大小。 |
+| Mainloop | GEMM kernel 的核心循环，沿 K 维不断加载 A/B tile，并反复执行 MMA，把结果累加到 accumulator。 |
+| MMA | Matrix Multiply-Accumulate，矩阵乘加 primitive，语义近似 `acc += a * b`。在 GPU 上通常对应硬件矩阵指令或其封装；CuTe/CUTLASS 中常见类型包括 `MMA_Atom`, `TiledMMA`。 |
+| MMA atom | 最小粒度的 MMA primitive 封装，描述一次硬件 MMA 操作消费什么形状的数据、产生什么形状的 accumulator。 |
+| TiledMMA | 把 MMA atom 按线程/子组/tile 布局组合起来，形成一个 workgroup 或 warp/subgroup 级的 MMA 执行方式。 |
+| Copy atom | 最小粒度的 copy/load/store primitive 封装，描述一次底层搬运操作。 |
+| TiledCopy | 把 copy atom 组合成 tile 级数据搬运，用于 global memory、shared/local memory、register fragment 之间的数据移动。 |
+| Accumulator | MMA mainloop 中保存中间累加结果的寄存器/fragment。epilogue 会读取 accumulator 并写出最终 D。 |
+| Epilogue | GEMM mainloop 完成之后的输出阶段。它通常负责 `alpha/beta` 缩放、加 C、bias、activation（ReLU/GELU/SiLU）、类型转换和写回 D。 |
+| Collective | CUTLASS 3.x 中的 workgroup/block 级组件抽象，例如 `CollectiveMma` 和 `CollectiveEpilogue`。它表示一组线程协作完成 mainloop 或 epilogue。 |
+| DispatchPolicy | CUTLASS 内部选择 pipeline/schedule 的策略类型，例如 Intel Xe 的 staged mainloop、cooperative mainloop 等。 |
+| KernelSchedule | kernel 级调度策略。`KernelScheduleAuto` 表示让 builder 根据架构和参数自动选择。 |
+| ProblemShape | 运行时问题大小，例如 `Shape<int, int, int, int>{M, N, K, L}`。 |
+| ClusterShape | 多 CTA/cluster 协作形状。这个 SYCL Intel Xe 路线里常见 `Shape<_1, _1, _1>`。 |
+| Epilogue fusion | 把输出阶段的多个操作融合进一个 kernel，例如 GEMM 后直接做 ReLU/bias/Softmax，避免额外 kernel 和显存读写。 |
+
+### 6.5 `include/cute`
 
 | 子目录 | 职责 |
 | --- | --- |
@@ -421,7 +727,7 @@ flowchart TD
 | `include/cute/numeric` | 编译期整数、ratio、complex、real、numeric type traits 和 math。 |
 | `include/cute/util` | debug/print/type traits/SYCL vector/split barrier/compat 工具。 |
 
-### 6.4 `include/cutlass`
+### 6.6 `include/cutlass`
 
 | 子目录 | 职责 |
 | --- | --- |
@@ -437,7 +743,7 @@ flowchart TD
 | `experimental/distributed` | 分布式/多设备实验性 device/kernel/schedule 组件。 |
 | `platform`, `detail`, `thread` | 平台兼容、内部 helper、线程级工具。 |
 
-### 6.5 `applications`
+### 6.7 `applications`
 
 | 子目录 | 职责 |
 | --- | --- |
@@ -449,7 +755,7 @@ flowchart TD
 | `applications/dual_gemm/kernel` | Dual GEMM kernel wrapper。 |
 | `applications/dual_gemm/thread` | Dual GEMM thread-level binary elementwise op。 |
 
-### 6.6 `tools`
+### 6.8 `tools`
 
 | 子目录 | 职责 |
 | --- | --- |
@@ -465,7 +771,7 @@ flowchart TD
 | `tools/profiler/src` | profiler CLI、GEMM/GroupedGEMM/Conv/RankK/TRMM/SYMM/SparseGEMM profiling 实现。 |
 | `tools/copy_debug` | Intel SYCL copy 调试 executable。 |
 
-### 6.7 `examples`
+### 6.9 `examples`
 
 | 子目录 | 职责 |
 | --- | --- |
@@ -491,7 +797,7 @@ flowchart TD
 | `generics/device_agnostic` | 设备无关 GEMM 示例源码存在，但 CMake 目标当前注释掉。 |
 | `nv_sycl` | NVIDIA SYCL 方向的传统 CUDA 示例迁移入口。 |
 
-### 6.8 `test`
+### 6.10 `test`
 
 | 子目录 | 职责 |
 | --- | --- |
@@ -506,7 +812,7 @@ flowchart TD
 | `test/python` | Python API、EVT、GEMM、Conv、PyCuTe 等 Python 测试，不由顶层 CMake 编译。 |
 | `test/benchmarks` | Python/benchmark 辅助测试资源。 |
 
-### 6.9 `benchmarks`
+### 6.11 `benchmarks`
 
 | 子目录 | 职责 |
 | --- | --- |
@@ -517,7 +823,7 @@ flowchart TD
 | `benchmarks/flash_attention/legacy` | legacy FA benchmark 聚合。 |
 | `benchmarks/common.hpp` | benchmark 公共 helper。 |
 
-### 6.10 `python`
+### 6.12 `python`
 
 | 子目录 | 职责 |
 | --- | --- |
@@ -564,7 +870,33 @@ sequenceDiagram
   F->>CT: 生成 ctest wrapper 和 custom target
 ```
 
-### 7.3 `cutlass_library`
+### 7.3 一个 benchmark
+
+```mermaid
+sequenceDiagram
+  participant R as 顶层 CMakeLists.txt
+  participant G as cmake/googlebenchmark.cmake
+  participant B as benchmarks/CMakeLists.txt
+  participant S as cutlass_benchmark_add_suite
+  participant F as cutlass_benchmark_add_executable
+  participant X as cutlass_add_executable
+  participant E as benchmark executable
+  participant CT as CTest/custom target
+  R->>G: CUTLASS_ENABLE_BENCHMARKS=ON 时 include
+  G->>G: FetchContent Google Benchmark v1.9.5
+  G-->>B: benchmark::benchmark 可用
+  R->>B: add_subdirectory(benchmarks)
+  B->>S: 创建 cutlass_benchmarks_* suite
+  B->>F: 传入 runner 源文件、SUITE、config file 参数
+  F->>X: 创建 executable
+  X->>E: SYCL 用 main.cpp，CUDA 用 main.cu
+  F->>E: 链接 CUTLASS + util + benchmark::benchmark
+  F->>E: SYCL 时附加 oneMKL + DPCPP
+  F->>S: add_dependencies 挂到 suite
+  F->>CT: cutlass_add_executable_tests 展开 TEST_COMMAND_OPTIONS
+```
+
+### 7.4 `cutlass_library`
 
 ```mermaid
 sequenceDiagram
@@ -588,10 +920,11 @@ sequenceDiagram
 
 1. 先看 `CMakeLists.txt` 里的开关和 `CUTLASS` target，因为所有编译关系都从这里分叉。
 2. 再看 `cmake/FindDPCPP.cmake` 和 `SYCL.cmake`，理解为什么 `.cu` 在 SYCL 下按 C++ 编译。
-3. 看 `examples/CMakeLists.txt`, `test/unit/CMakeLists.txt`, `benchmarks/CMakeLists.txt` 三个 wrapper，基本就能看懂所有子目录如何生成目标。
-4. 看 `include/cute` 和 `include/cutlass/gemm`，这是模板抽象主体。
-5. 看 `applications/flash_attention_v2` 和 `applications/dual_gemm`，这是此 fork 增强的 Intel Xe 应用层。
-6. 最后看 `tools/library` 与 `python/cutlass_library/generator.py`，理解实例库如何从 Python generator 进入 CMake target。
+3. 看 `cmake/googlebenchmark.cmake`，理解 benchmark 为什么能直接链接 `benchmark::benchmark`。
+4. 看 `examples/CMakeLists.txt`, `test/unit/CMakeLists.txt`, `benchmarks/CMakeLists.txt` 三个 wrapper，基本就能看懂所有子目录如何生成目标。
+5. 看 `include/cute` 和 `include/cutlass/gemm`，这是模板抽象主体。
+6. 看 `applications/flash_attention_v2` 和 `applications/dual_gemm`，这是此 fork 增强的 Intel Xe 应用层。
+7. 最后看 `tools/library` 与 `python/cutlass_library/generator.py`，理解实例库如何从 Python generator 进入 CMake target。
 
 ## 9. CMakeLists 与 Makefile 覆盖清单
 
