@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>sycl-tla CMake 构建系统 — 完整流程</title>
+<style>
+:root{--bg:#0d1117;--srf:#161b22;--brd:#30363d;--tx:#c9d1d9;--dim:#8b949e;--blu:#58a6ff;--ora:#f0883e;--grn:#3fb950;--ppl:#d2a8ff;--red:#ff7b72;--cya:#39d2c0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--tx);line-height:1.6;padding:2rem;max-width:1100px;margin:0 auto}
+h1{font-size:1.8rem;text-align:center;color:var(--blu);margin-bottom:.3rem}
+.subtitle{text-align:center;color:var(--dim);margin-bottom:2rem;font-size:.9rem}
+.section{margin-bottom:.75rem;border:1px solid var(--brd);border-radius:8px;overflow:hidden;transition:box-shadow .15s}
+.section:hover{box-shadow:0 0 0 1px var(--brd)}
+.section.l0{border-left:4px solid var(--blu);background:var(--srf)}
+.section.l1{border-left:4px solid var(--ora);margin-left:1.5rem;background:#1a2332}
+.section.l2{border-left:4px solid var(--grn);margin-left:1.5rem;background:#1a2a1a}
+.section.l3{border-left:4px solid var(--ppl);margin-left:1.5rem;background:#2a1a2a}
+.section.l4{border-left:4px solid var(--red);margin-left:1.5rem;background:#1a1a2a}
+.section.l5{border-left:4px solid var(--cya);margin-left:1.5rem;background:#1a2a2a}
+.sh{display:flex;align-items:center;padding:.6rem 1rem;cursor:pointer;user-select:none;gap:.5rem}
+.sh:hover{background:rgba(255,255,255,.03)}
+.sb{display:none;padding:0 1rem 1rem 1rem}
+.section.open .sb{display:block}
+.section.open .sh{border-bottom:1px solid var(--brd)}
+.ar{display:inline-block;width:16px;font-size:.7rem;color:var(--dim);transition:transform .15s}
+.section.open .ar{transform:rotate(90deg)}
+.badge{display:inline-block;padding:.1em .5em;border-radius:4px;font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.5px;flex-shrink:0}
+.badge.b0{background:#1f6feb33;color:var(--blu)}
+.badge.b1{background:#d2992233;color:var(--ora)}
+.badge.b2{background:#23863633;color:var(--grn)}
+.badge.b3{background:#8957e533;color:var(--ppl)}
+.badge.b4{background:#da363333;color:var(--red)}
+.badge.b5{background:#39d2c033;color:var(--cya)}
+.title{font-weight:600;font-size:.95rem}
+.desc{color:var(--dim);font-size:.85rem;margin-bottom:.5rem}
+.fp{font-family:'SF Mono','Fira Code',monospace;font-size:.78rem;color:var(--blu);background:rgba(88,166,255,.08);padding:.15em .4em;border-radius:3px;word-break:break-all}
+.info-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:.5rem;margin:.5rem 0}
+.info-item{background:rgba(255,255,255,.03);border-radius:4px;padding:.4rem .6rem;font-size:.8rem}
+.info-item strong{color:var(--blu);display:block;font-size:.7rem;text-transform:uppercase}
+pre{background:#0d1117;border:1px solid var(--brd);border-radius:6px;padding:.6rem .8rem;font-size:.78rem;overflow-x:auto;line-height:1.45;margin:.4rem 0}
+code{font-family:'SF Mono','Fira Code',monospace}
+.kw{color:#ff7b72}.fn{color:#d2a8ff}.str{color:#a5d6ff}.cmt{color:#8b949e;font-style:italic}.num{color:#79c0ff}.ty{color:#ffa657}
+.summary-box{background:linear-gradient(135deg,#1f6feb22,#8957e522);border:1px solid var(--brd);border-radius:8px;padding:1rem 1.2rem;margin:1.5rem 0;font-size:.9rem}
+.flow-arrow{text-align:center;color:var(--dim);font-size:1.2rem;margin:.1rem 0}
+.toolbar{display:flex;gap:.5rem;justify-content:center;margin-bottom:1.5rem;flex-wrap:wrap}
+.btn{padding:.35em 1em;border:1px solid var(--brd);border-radius:6px;background:var(--srf);color:var(--tx);cursor:pointer;font-size:.85rem;transition:all .15s}
+.btn:hover{border-color:var(--blu);color:var(--blu)}
+.mode-tabs{display:flex;gap:.3rem;margin:.5rem 0;flex-wrap:wrap}
+.mode-tab{padding:.25em .7em;border:1px solid var(--brd);border-radius:4px;font-size:.78rem;cursor:pointer;background:transparent;color:var(--dim)}
+.mode-tab.active{background:var(--blu);color:#000;border-color:var(--blu);font-weight:600}
+.mode-content{display:none}
+.mode-content.active{display:block}
+.file-tree{font-family:'SF Mono','Fira Code',monospace;font-size:.78rem;line-height:1.7;padding:.5rem 0}
+.file-tree .dir{color:var(--blu)}
+.file-tree .file{color:var(--dim)}
+.file-tree .hl{color:var(--ora);font-weight:600}
+.step-num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--blu);color:#000;font-weight:700;font-size:.7rem;margin-right:.4rem;flex-shrink:0}
+.l1 .step-num{background:var(--ora)}.l2 .step-num{background:var(--grn)}.l3 .step-num{background:var(--ppl)}.l4 .step-num{background:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:.8rem;margin:.5rem 0}
+th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid var(--brd)}
+th{color:var(--blu);font-size:.7rem;text-transform:uppercase}
+@media(max-width:768px){body{padding:1rem}.section.l1,.section.l2,.section.l3,.section.l4,.section.l5{margin-left:.5rem}}
+</style>
+</head>
+<body>
+
+<h1>sycl-tla CMake 构建系统</h1>
+<p class="subtitle">从顶层 CMakeLists.txt 到每个子目录 — 完整流程解析</p>
+
+<div class="toolbar">
+  <button class="btn" onclick="document.querySelectorAll('.section').forEach(s=>s.classList.add('open'))">展开全部</button>
+  <button class="btn" onclick="document.querySelectorAll('.section').forEach(s=>s.classList.remove('open'))">折叠全部</button>
+  <button class="btn" onclick="document.querySelectorAll('.section').forEach(s=>{for(let i=0;i<=2;i++)if(s.classList.contains('l'+i))s.classList.add('open')})">展开到 Level 2</button>
+</div>
+
+<div class="summary-box">
+  <strong>一句话概述：</strong>
+  sycl-tla 的 CMake 构建系统是一个<strong>双轨制</strong>系统。
+  顶层 CMakeLists.txt 根据 <code>CUTLASS_ENABLE_SYCL</code> 变量决定走 <strong>CUDA 路线</strong>还是 <strong>SYCL 路线</strong>。
+  两条路线共享相同的目录结构 (examples/ benchmarks/ test/ tools/)，但使用不同的编译器、编译选项和链接库。
+  整个系统通过约 <strong>60+ 个 CMakeLists.txt</strong> 和 <strong>15 个 .cmake 模块</strong>组织，用自定义宏封装了跨平台的构建逻辑。
+</div>
+
+<!-- ═══════════════════════════ LEVEL 0 ═══════════════════════════ -->
+<div class="section l0 open" id="l0">
+<div class="sh" onclick="this.parentElement.classList.toggle('open')">
+  <span class="ar">▶</span><span class="badge b0">Level 0</span>
+  <span class="title">项目根目录 — CMake 文件全景图</span>
+</div>
+<div class="sb">
+  <div class="desc">在深入流程之前，先看清 <strong>所有 CMake 相关文件</strong> 的位置和角色：</div>
+
+  <div class="file-tree">
+    <span class="dir">sycl-tla/</span><br>
+    &nbsp;&nbsp;<span class="file hl">CMakeLists.txt</span> &nbsp;<span class="cmt">← 顶层入口 (1338 行)，一切从这里开始</span><br>
+    &nbsp;&nbsp;<span class="file hl">SYCL.cmake</span> &nbsp;<span class="cmt">← SYCL 路径：重定义 add_library/add_executable</span><br>
+    &nbsp;&nbsp;<span class="file">CUDA.cmake</span> &nbsp;<span class="cmt">← CUDA 路径：NVCC 架构和编译选项</span><br>
+    &nbsp;&nbsp;<span class="file">customConfigs.cmake</span> &nbsp;<span class="cmt">← Profiler 测试配置、Python kernel 生成器</span><br>
+    &nbsp;&nbsp;<span class="file">cuBLAS.cmake</span> &nbsp;<span class="cmt">← cuBLAS 集成</span><br>
+    &nbsp;&nbsp;<span class="file">cuDNN.cmake</span> &nbsp;<span class="cmt">← cuDNN 集成</span><br>
+    &nbsp;&nbsp;<span class="file">bin2hex.cmake</span> &nbsp;<span class="cmt">← 二进制转十六进制工具</span><br>
+    &nbsp;&nbsp;<span class="dir">cmake/</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file hl">FindDPCPP.cmake</span> &nbsp;<span class="cmt">← 检测 DPC++ 编译器，配置 SYCL flags</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file hl">onemkl.cmake</span> &nbsp;<span class="cmt">← oneMKL 依赖管理 (下载/查找+链接)</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">googlebenchmark.cmake</span> &nbsp;<span class="cmt">← Google Benchmark 集成</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">googletest.cmake</span> &nbsp;<span class="cmt">← Google Test 集成</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">NvidiaCutlassPackageConfig.cmake</span> &nbsp;<span class="cmt">← 包配置模板</span><br>
+    &nbsp;&nbsp;<span class="dir">examples/</span> &nbsp;<span class="cmt">← 23 个子目录，01~13_bmg_* + cute + generics + nv_sycl</span><br>
+    &nbsp;&nbsp;<span class="dir">benchmarks/</span> &nbsp;<span class="cmt">← gemm + flash_attention</span><br>
+    &nbsp;&nbsp;<span class="dir">test/</span> &nbsp;<span class="cmt">← unit + self_contained_includes</span><br>
+    &nbsp;&nbsp;<span class="dir">tools/</span> &nbsp;<span class="cmt">← library + profiler + util</span><br>
+  </div>
+
+  <div class="info-grid" style="margin-top:.8rem">
+    <div class="info-item"><strong>CMakeLists.txt 总数</strong>~60+ 个</div>
+    <div class="info-item"><strong>.cmake 模块</strong>~15 个</div>
+    <div class="info-item"><strong>最低 CMake 版本</strong>3.22 (SYCL) / 3.19 (CUDA)</div>
+    <div class="info-item"><strong>C++ 标准</strong>C++17</div>
+    <div class="info-item"><strong>生成器</strong>Ninja (推荐)</div>
+    <div class="info-item"><strong>支持的 GPU</strong>BMG G21/G31, PVC, NVIDIA CUDA</div>
+  </div>
+
+  <div class="desc" style="margin-top:.6rem"><strong>典型构建命令：</strong></div>
+  <pre><span class="cmt"># SYCL 路线 (Intel GPU)</span>
+cmake -G Ninja -B build \
+  -D<span class="kw">CUTLASS_ENABLE_SYCL</span>=<span class="str">ON</span> \
+  -D<span class="kw">DPCPP_SYCL_TARGET</span>=<span class="str">"bmg"</span> \
+  -D<span class="kw">CMAKE_CXX_COMPILER</span>=<span class="str">/path/to/dpcpp</span> \
+  -D<span class="kw">CMAKE_BUILD_TYPE</span>=<span class="str">Release</span>
+
+<span class="cmt"># CUDA 路线 (NVIDIA GPU)</span>
+cmake -G Ninja -B build \
+  -D<span class="kw">CMAKE_BUILD_TYPE</span>=<span class="str">Debug</span> \
+  -D<span class="kw">CMAKE_EXPORT_COMPILE_COMMANDS</span>=<span class="str">ON</span></pre>
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ═══════════════════════════ LEVEL 1 ═══════════════════════════ -->
+<div class="section l1 open" id="l1">
+<div class="sh" onclick="this.parentElement.classList.toggle('open')">
+  <span class="ar">▶</span><span class="badge b1">Level 1</span>
+  <span class="title">顶层 CMakeLists.txt — 12 步完整流程</span>
+</div>
+<div class="sb">
+  <div class="desc"><strong>文件：</strong><span class="fp">CMakeLists.txt</span> (1338 行) — 这是整个构建系统的 <strong>唯一入口</strong>。</div>
+
+  <div class="mode-tabs" id="top-tabs">
+    <button class="mode-tab active" onclick="switchTab('top','s1')">Step 1-3</button>
+    <button class="mode-tab" onclick="switchTab('top','s2')">Step 4-6</button>
+    <button class="mode-tab" onclick="switchTab('top','s3')">Step 7-9</button>
+    <button class="mode-tab" onclick="switchTab('top','s4')">Step 10-12</button>
+  </div>
+
+  <div class="mode-content active" id="top-s1">
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">1</span><span class="title">许可证 + 版本检测 (行 1-70)</span></div><div class="sb">
+      <pre><span class="cmt"># 防止重复加载</span>
+<span class="kw">if</span>(cutlass_LOADED) <span class="kw">return</span>() <span class="kw">endif</span>()
+
+<span class="cmt"># SYCL 模式要求 CMake ≥ 3.22，CUDA 模式要求 ≥ 3.19</span>
+<span class="kw">if</span>(CUTLASS_ENABLE_SYCL)
+  <span class="fn">cmake_minimum_required</span>(VERSION <span class="num">3.22</span>)
+<span class="kw">else</span>()
+  <span class="fn">cmake_minimum_required</span>(VERSION <span class="num">3.19</span>)
+<span class="kw">endif</span>()
+
+<span class="cmt"># 读取 include/cutlass/version.h 获取版本号</span>
+<span class="fn">file</span>(READ include/cutlass/version.h _version_header)
+<span class="fn">string</span>(REGEX MATCH "CUTLASS_MAJOR ([0-9]+)" _ ${_version_header})
+<span class="fn">project</span>(CUTLASS VERSION ${CUTLASS_VERSION} LANGUAGES CXX)</pre>
+    </div></div>
+
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">2</span><span class="title">宿主编译器识别 (行 78-88)</span></div><div class="sb">
+      <pre><span class="cmt"># 根据 CMAKE_CXX_COMPILER_ID 设置 host compiler 类型</span>
+<span class="kw">if</span>(CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "IntelLLVM")
+  <span class="fn">set</span>(CUTLASS_CLANG_HOST_COMPILE <span class="num">1</span>)
+<span class="kw">elseif</span>(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  <span class="fn">set</span>(CUTLASS_GNU_HOST_COMPILE <span class="num">1</span>)
+<span class="kw">endif</span>()</pre>
+    </div></div>
+
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">3</span><span class="title">双轨分支：CUDA 或 SYCL (行 90-188)</span></div><div class="sb">
+      <div class="desc">这是整个系统<strong>最重要的分支点</strong>。根据 <code>CUTLASS_ENABLE_SYCL</code> 走完全不同的路径：</div>
+      <pre><span class="kw">if</span>(CUTLASS_ENABLE_SYCL)
+  <span class="cmt"># ===== SYCL 路线 =====</span>
+  <span class="fn">set</span>(CMAKE_MODULE_PATH <span class="str">"${CMAKE_CURRENT_SOURCE_DIR}/cmake"</span>)
+
+  <span class="cmt"># 校验 DPCPP_SYCL_TARGET 必须是以下之一：</span>
+  <span class="cmt"># Intel: intel_gpu_pvc, spir64, intel_gpu_bmg_g21, intel_gpu_bmg_g31, bmg, pvc</span>
+  <span class="cmt"># NVIDIA: nvptx64-nvidia-cuda</span>
+  <span class="cmt"># 不能同时包含 Intel 和 NVIDIA 目标</span>
+
+  <span class="fn">find_package</span>(DPCPP REQUIRED)          <span class="cmt"># → cmake/FindDPCPP.cmake</span>
+  <span class="fn">include</span>(SYCL.cmake)                   <span class="cmt"># → 重定义 cutlass_add_library/executable</span>
+
+<span class="kw">else</span>()
+  <span class="cmt"># ===== CUDA 路线 =====</span>
+  <span class="fn">include</span>(CUDA.cmake)                   <span class="cmt"># → NVCC 架构检测和编译选项</span>
+<span class="kw">endif</span>()</pre>
+    </div></div>
+  </div>
+
+  <div class="mode-content" id="top-s2">
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">4</span><span class="title">外部依赖设置 (行 196-244)</span></div><div class="sb">
+      <pre><span class="cmt"># C++17 标准 (SYCL 和 CUDA 都适用)</span>
+<span class="fn">set</span>(CMAKE_CXX_STANDARD <span class="num">17</span>)
+<span class="fn">set</span>(CMAKE_CUDA_STANDARD <span class="num">17</span>)
+
+<span class="cmt"># 查找 Python 3.5+ (用于 codegen 脚本)</span>
+<span class="fn">find_package</span>(Python3 <span class="num">3.5</span> COMPONENTS Interpreter REQUIRED)
+
+<span class="cmt"># 加载自定义配置</span>
+<span class="fn">include</span>(customConfigs.cmake)
+
+<span class="cmt"># 非 headers-only 模式：集成 oneMKL</span>
+<span class="kw">if</span>(NOT CUTLASS_ENABLE_HEADERS_ONLY)
+  <span class="fn">include</span>(cmake/onemkl.cmake)     <span class="cmt"># → 下载/查找 oneMKL (RNG 功能)</span>
+<span class="kw">endif</span>()</pre>
+    </div></div>
+
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">5</span><span class="title">功能开关级联 (行 226-300)</span></div><div class="sb">
+      <div class="desc">所有子系统的启用/禁用由一组 <strong>级联 option()</strong> 控制：</div>
+      <pre><span class="cmt"># CUTLASS_ENABLE_HEADERS_ONLY=ON 时：</span>
+<span class="cmt">#   → examples, tools, library, tests 全部初始化为 OFF</span>
+<span class="cmt"># CUTLASS_ENABLE_HEADERS_ONLY=OFF (默认) 时：</span>
+<span class="cmt">#   → examples=ON, tools=ON, library=ON</span>
+<span class="cmt">#   → tests=ON (仅顶层 project)</span>
+<span class="cmt">#   → profiler=跟随 library</span>
+<span class="cmt">#   → benchmarks=ON (默认)</span>
+
+<span class="fn">option</span>(CUTLASS_ENABLE_EXAMPLES ...)
+<span class="fn">option</span>(CUTLASS_ENABLE_TOOLS ...)
+<span class="fn">option</span>(CUTLASS_ENABLE_LIBRARY ...)
+<span class="fn">option</span>(CUTLASS_ENABLE_TESTS ...)
+<span class="fn">option</span>(CUTLASS_ENABLE_PROFILER ...)
+<span class="fn">option</span>(CUTLASS_ENABLE_BENCHMARKS ...)</pre>
+    </div></div>
+
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">6</span><span class="title">架构和编译选项函数定义 (行 733-823)</span></div><div class="sb">
+      <div class="desc">定义了两个核心函数，后续所有 target 都会调用它们来设置编译选项：</div>
+      <pre><span class="cmt"># cutlass_apply_cuda_gencode_flags: 设置 CUDA 架构目标</span>
+<span class="kw">function</span>(<span class="fn">cutlass_apply_cuda_gencode_flags</span> TARGET)
+  <span class="cmt"># 根据 CUTLASS_NVCC_ARCHS_SUPPORTED 生成 -gencode arch=...,code=...</span>
+<span class="kw">endfunction</span>()
+
+<span class="cmt"># cutlass_apply_standard_compile_options: 设置通用编译选项</span>
+<span class="kw">function</span>(<span class="fn">cutlass_apply_standard_compile_options</span> TARGET)
+  <span class="cmt"># 添加 include directories, compile definitions, warning flags</span>
+  <span class="cmt"># SYCL 模式额外添加 -DCUTLASS_ENABLE_SYCL 和 profiling 宏</span>
+<span class="kw">endfunction</span>()</pre>
+    </div></div>
+  </div>
+
+  <div class="mode-content" id="top-s3">
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">7</span><span class="title">核心接口库 CUTLASS (行 825-925)</span></div><div class="sb">
+      <pre><span class="cmt"># 创建 INTERFACE 库 — 所有 target 都链接到它</span>
+<span class="fn">add_library</span>(CUTLASS INTERFACE)
+<span class="fn">target_include_directories</span>(CUTLASS INTERFACE
+  $&lt;BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include&gt;
+  $&lt;BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include&gt;
+  $&lt;INSTALL_INTERFACE:include&gt;
+)
+<span class="cmt"># CUDA 模式下还会加入 CUDA toolkit includes</span>
+<span class="cmt"># 生成 version_extended.h (configure_file)</span></pre>
+    </div></div>
+
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">8</span><span class="title">测试 + 第三方库 (行 927-1251)</span></div><div class="sb">
+      <pre><span class="cmt"># 如果 CUTLASS_ENABLE_TESTS=ON：</span>
+<span class="fn">include</span>(CTest)
+<span class="fn">enable_testing</span>()
+<span class="fn">include</span>(cmake/googletest.cmake)      <span class="cmt"># 下载/查找 Google Test</span>
+
+<span class="cmt"># 处理 cuBLAS/cuDNN 选项 (CUDA 模式)</span>
+<span class="kw">if</span>(CUTLASS_ENABLE_CUBLAS)
+  <span class="fn">include</span>(cuBLAS.cmake)
+<span class="kw">endif</span>()</pre>
+    </div></div>
+
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">9</span><span class="title">子目录分发 (行 1253-1283)</span></div><div class="sb">
+      <div class="desc">根据功能开关，<strong>条件性地</strong> add_subdirectory 各子系统：</div>
+      <pre><span class="kw">if</span>(CUTLASS_ENABLE_TOOLS)
+  <span class="fn">add_subdirectory</span>(tools)          <span class="cmt"># → tools/CMakeLists.txt</span>
+<span class="kw">endif</span>()
+
+<span class="kw">if</span>(CUTLASS_ENABLE_EXAMPLES)
+  <span class="fn">add_subdirectory</span>(examples)       <span class="cmt"># → examples/CMakeLists.txt</span>
+<span class="kw">endif</span>()
+
+<span class="kw">if</span>(CUTLASS_ENABLE_TESTS)
+  <span class="fn">add_subdirectory</span>(test)           <span class="cmt"># → test/CMakeLists.txt</span>
+<span class="kw">endif</span>()
+
+<span class="kw">if</span>(CUTLASS_ENABLE_BENCHMARKS)
+  <span class="fn">include</span>(cmake/googlebenchmark.cmake)
+  <span class="fn">add_subdirectory</span>(benchmarks)     <span class="cmt"># → benchmarks/CMakeLists.txt</span>
+<span class="kw">endif</span>()</pre>
+    </div></div>
+  </div>
+
+  <div class="mode-content" id="top-s4">
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">10</span><span class="title">安装规则 (行 1308-1338)</span></div><div class="sb">
+      <pre><span class="cmt"># 生成 NvidiaCutlassConfig.cmake 和版本文件</span>
+<span class="fn">include</span>(CMakePackageConfigHelpers)
+<span class="fn">configure_package_config_file</span>(
+  cmake/NvidiaCutlassPackageConfig.cmake
+  ${CMAKE_CURRENT_BINARY_DIR}/NvidiaCutlassConfig.cmake
+  INSTALL_DESTINATION lib/cmake/NvidiaCutlass
+)
+<span class="cmt"># install(TARGETS CUTLASS EXPORT NvidiaCutlassTargets)</span>
+<span class="cmt"># install(EXPORT NvidiaCutlassTargets ...)</span></pre>
+    </div></div>
+
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">11</span><span class="title">Generate 阶段 (CMake → Ninja)</span></div><div class="sb">
+      <div class="desc">configure 完成后，CMake 把所有登记的 target 翻译成 Ninja 文件：</div>
+      <div class="info-grid">
+        <div class="info-item"><strong>build.ninja</strong>入口文件，含 target 边和变量</div>
+        <div class="info-item"><strong>CMakeFiles/rules.ninja</strong>编译器/链接器规则模板</div>
+        <div class="info-item"><strong>CMakeCache.txt</strong>所有 -D 变量和 find_package 结果</div>
+        <div class="info-item"><strong>compile_commands.json</strong>每个源文件的完整编译命令</div>
+      </div>
+    </div></div>
+
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">12</span><span class="title">Build 阶段 (Ninja 执行)</span></div><div class="sb">
+      <pre><span class="cmt"># Ninja 读取 build.ninja → 展开依赖 → 只执行过期的边</span>
+ninja                    <span class="cmt"># 构建默认目标 (通常=all)</span>
+ninja 06_xe_fmha_fwd_prefill_bfloat16_t_hdim128  <span class="cmt"># 构建指定 target</span>
+ninja test_all           <span class="cmt"># 构建所有测试</span>
+ninja -v                 <span class="cmt"># 显示完整命令行</span>
+ninja -t targets         <span class="cmt"># 列出所有可用 target</span></pre>
+    </div></div>
+  </div>
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ═══════════════════════════ LEVEL 2 ═══════════════════════════ -->
+<div class="section l0 open" id="l2-branch">
+<div class="sh" onclick="this.parentElement.classList.toggle('open')">
+  <span class="ar">▶</span><span class="badge b0">Level 2</span>
+  <span class="title">双轨分支详解 — SYCL vs CUDA 的完整差异</span>
+</div>
+<div class="sb">
+  <div class="desc">两条路线的<strong>所有差异</strong>一览：</div>
+  <table>
+    <tr><th>维度</th><th>CUDA 路线</th><th>SYCL 路线</th></tr>
+    <tr><td>触发条件</td><td>CUTLASS_ENABLE_SYCL=OFF (默认)</td><td>CUTLASS_ENABLE_SYCL=ON</td></tr>
+    <tr><td>最低 CMake</td><td>3.19</td><td>3.22</td></tr>
+    <tr><td>编译器</td><td>nvcc (CUDA) + g++ (host)</td><td>icpx (DPC++)</td></tr>
+    <tr><td>核心模块</td><td>CUDA.cmake</td><td>SYCL.cmake + FindDPCPP.cmake</td></tr>
+    <tr><td>GPU 目标</td><td>sm_80, sm_90a 等 (NVCC_ARCHS)</td><td>bmg, pvc, nvptx64-nvidia-cuda</td></tr>
+    <tr><td>关键 flags</td><td>-gencode arch=...,code=...</td><td>-fsycl -fsycl-targets=spir64_gen</td></tr>
+    <tr><td>.cu 文件处理</td><td>作为 CUDA 源 (nvcc 编译)</td><td>作为 CXX 源 (DPC++ 编译)</td></tr>
+    <tr><td>矩阵指令</td><td>Tensor Cores (mma.sync)</td><td>Xe DPAS (subgroup matrix)</td></tr>
+    <tr><td>SPIR-V 扩展</td><td>N/A</td><td>split_barrier, 2d_block_io, matrix_multiply_accumulate</td></tr>
+    <tr><td>数学库</td><td>cuBLAS (可选)</td><td>oneMKL (RNG domain)</td></tr>
+    <tr><td>Profiling</td><td>CUPTI/nvtx</td><td>SYCL event profiling</td></tr>
+    <tr><td>examples 行为</td><td>不构建 examples (打印提示)</td><td>构建所有 01~13_bmg_* 示例</td></tr>
+    <tr><td>Flash Attention</td><td>不适用</td><td>SYCL_INTEL_TARGET 时启用</td></tr>
+  </table>
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ═══════════════════════════ LEVEL 3 ═══════════════════════════ -->
+<div class="section l0 open" id="l3-platform">
+<div class="sh" onclick="this.parentElement.classList.toggle('open')">
+  <span class="ar">▶</span><span class="badge b0">Level 3</span>
+  <span class="title">平台基础设施 — SYCL.cmake / FindDPCPP.cmake / CUDA.cmake</span>
+</div>
+<div class="sb">
+
+  <div class="section l1 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="badge b1">3a</span><span class="title">SYCL.cmake (80 行) — SYCL 路径的核心胶水</span></div><div class="sb">
+    <div class="desc">重定义了两个 CMake 内置函数，使现有代码库无需修改即可在 SYCL 下编译：</div>
+
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">1</span><span class="title">cutlass_add_library() — 替代 add_library()</span></div><div class="sb">
+      <pre><span class="kw">function</span>(<span class="fn">cutlass_add_library</span> NAME)
+  <span class="fn">add_library</span>(<span class="num">${NAME}</span> <span class="num">${ARGN}</span>)     <span class="cmt"># 调用原生 add_library</span>
+  <span class="fn">cutlass_apply_standard_compile_options</span>(<span class="num">${NAME}</span>)
+  <span class="fn">target_compile_features</span>(<span class="num">${NAME}</span> INTERFACE cxx_std_17)
+<span class="kw">endfunction</span>()</pre>
+    </div></div>
+
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">2</span><span class="title">cutlass_add_executable() — 替代 add_executable()</span></div><div class="sb">
+      <pre><span class="kw">function</span>(<span class="fn">cutlass_add_executable</span> NAME)
+  <span class="cmt"># 关键：把 .cu 文件标记为 CXX 源 (让 DPC++ 而不是 nvcc 编译)</span>
+  <span class="kw">foreach</span>(File <span class="num">${ARGN}</span>)
+    <span class="kw">if</span>(File MATCHES <span class="str">".*\.cu$"</span>)
+      <span class="fn">set_source_files_properties</span>(<span class="num">${File}</span> PROPERTIES LANGUAGE CXX)
+    <span class="kw">endif</span>()
+  <span class="kw">endforeach</span>()
+  <span class="fn">add_executable</span>(<span class="num">${NAME}</span> <span class="num">${ARGN}</span>)
+  <span class="fn">cutlass_apply_standard_compile_options</span>(<span class="num">${NAME}</span>)
+<span class="kw">endfunction</span>()</pre>
+    </div></div>
+  </div></div>
+
+  <div class="section l1 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="badge b1">3b</span><span class="title">FindDPCPP.cmake (167 行) — DPC++ 编译器检测与 SPIR-V 配置</span></div><div class="sb">
+    <div class="desc">这是 SYCL 路径最关键的模块。它做了 3 件事：</div>
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">1</span><span class="title">创建 DPCPP::DPCPP 接口库</span></div><div class="sb">
+      <pre><span class="fn">add_library</span>(DPCPP::DPCPP INTERFACE IMPORTED)
+<span class="fn">set</span>(DPCPP_FLAGS <span class="str">"-fsycl"</span>)</pre>
+    </div></div>
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">2</span><span class="title">SYCL Target 映射 (bmg → bmg-g21 + bmg-g31)</span></div><div class="sb">
+      <pre><span class="kw">foreach</span>(TGT IN LISTS DPCPP_SYCL_TARGET_LIST)
+  <span class="kw">if</span>(TGT STREQUAL <span class="str">"bmg"</span>)
+    <span class="fn">list</span>(APPEND SYCL_DEVICES <span class="str">"bmg-g21"</span>)
+    <span class="fn">list</span>(APPEND SYCL_DEVICES <span class="str">"bmg-g31"</span>)
+  <span class="kw">elseif</span>(TGT STREQUAL <span class="str">"intel_gpu_bmg_g21"</span>)
+    <span class="fn">list</span>(APPEND SYCL_DEVICES <span class="str">"bmg-g21"</span>)
+  <span class="cmt"># ... pvc, spir64 等</span>
+  <span class="kw">endforeach</span>()
+<span class="cmt"># 结果: -fsycl-targets=spir64_gen -Xsycl-target-backend=spir64_gen "-device bmg-g21,bmg-g31"</span></pre>
+    </div></div>
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">3</span><span class="title">SPIR-V 扩展选择 (版本敏感)</span></div><div class="sb">
+      <pre><span class="kw">if</span>(CMAKE_CXX_COMPILER_VERSION VERSION_LESS <span class="num">2025.2</span> OR CUTLASS_SYCL_BUILTIN_ENABLE)
+  <span class="fn">set</span>(SPIRV_EXT <span class="str">"+SPV_INTEL_split_barrier"</span>)
+<span class="kw">else</span>()
+  <span class="fn">set</span>(SPIRV_EXT <span class="str">"+SPV_INTEL_split_barrier,+SPV_INTEL_2d_block_io,+SPV_INTEL_subgroup_matrix_multiply_accumulate"</span>)
+<span class="kw">endif</span>()</pre>
+    </div></div>
+    <div class="section l2 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="step-num">4</span><span class="title">add_sycl_to_target() — 给 target 注入 SYCL flags</span></div><div class="sb">
+      <pre><span class="kw">function</span>(<span class="fn">add_sycl_to_target</span>)
+  <span class="fn">target_compile_options</span>(<span class="num">${TARGET}</span> PUBLIC -fsycl ...)
+  <span class="fn">target_link_options</span>(<span class="num">${TARGET}</span> PUBLIC -fsycl -fsycl-targets=spir64_gen ...)
+<span class="kw">endfunction</span>()</pre>
+    </div></div>
+  </div></div>
+
+  <div class="section l1 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="badge b1">3c</span><span class="title">CUDA.cmake — CUDA 路径的架构和编译配置</span></div><div class="sb">
+    <div class="desc">当 <code>CUTLASS_ENABLE_SYCL=OFF</code> 时加载。设置 CUDA 架构列表、NVCC 编译选项、PTX/CUBIN 生成规则。</div>
+  </div></div>
+
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ═══════════════════════════ LEVEL 4 ═══════════════════════════ -->
+<div class="section l0 open" id="l4-deps">
+<div class="sh" onclick="this.parentElement.classList.toggle('open')">
+  <span class="ar">▶</span><span class="badge b0">Level 4</span>
+  <span class="title">外部依赖管理 — oneMKL / Google Benchmark / Google Test</span>
+</div>
+<div class="sb">
+
+  <div class="section l1 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="badge b1">4a</span><span class="title">onemkl.cmake (101 行) — oneMKL 自动下载+链接</span></div><div class="sb">
+    <div class="desc">SYCL 路径需要 oneMKL 的 RNG (随机数生成) 功能来初始化测试数据。</div>
+    <pre><span class="cmt"># 策略1: 先尝试查找系统安装的 oneMKL</span>
+<span class="fn">find_package</span>(MKL CONFIG QUIET PATHS $ENV{MKLROOT})
+
+<span class="cmt"># 策略2: 找不到就自动下载+编译 (ExternalProject)</span>
+<span class="kw">if</span>(NOT MKL_FOUND)
+  <span class="fn">ExternalProject_Add</span>(onemkl_project
+    GIT_REPOSITORY <span class="str">"https://github.com/oneapi-src/oneMKL.git"</span>
+    GIT_TAG <span class="str">"v0.6"</span>
+    CMAKE_ARGS
+      -DENABLE_MKLCPU_BACKEND=OFF
+      -DENABLE_MKLGPU_BACKEND=OFF
+      -DTARGET_DOMAINS=rng            <span class="cmt"># 只需要 RNG，不需要 BLAS/FFT</span>
+      -DBUILD_FUNCTIONAL_TESTS=OFF
+      -DBUILD_EXAMPLES=OFF
+    BUILD_BYPRODUCTS libonemkl.so
+  )
+<span class="kw">endif</span>()
+
+<span class="cmt"># add_onemkl_to_target: 给 target 链接 oneMKL</span>
+<span class="kw">function</span>(<span class="fn">add_onemkl_to_target</span>)
+  <span class="kw">if</span>(CUTLASS_USING_SYSTEM_ONEMKL)
+    <span class="fn">target_link_libraries</span>(<span class="num">${TARGET}</span> PUBLIC MKL::MKL)
+  <span class="kw">else</span>()
+    <span class="fn">add_dependencies</span>(<span class="num">${TARGET}</span> onemkl_project)
+    <span class="fn">target_link_libraries</span>(<span class="num">${TARGET}</span> PUBLIC <span class="num">${ONEMKL_LIB}</span>)
+  <span class="kw">endif</span>()
+<span class="kw">endfunction</span>()</pre>
+  </div></div>
+
+  <div class="section l1 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="badge b1">4b</span><span class="title">googlebenchmark.cmake / googletest.cmake</span></div><div class="sb">
+    <div class="desc">标准的 <code>FetchContent</code> 或 <code>ExternalProject</code> 模式下载 Google Benchmark / Google Test，创建 <code>benchmark::benchmark</code> 和 <code>GTest::GTest</code> 导入目标。</div>
+  </div></div>
+
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ═══════════════════════════ LEVEL 5 ═══════════════════════════ -->
+<div class="section l0 open" id="l5-macros">
+<div class="sh" onclick="this.parentElement.classList.toggle('open')">
+  <span class="ar">▶</span><span class="badge b0">Level 5</span>
+  <span class="title">关键宏函数 — 跨平台 target 创建的封装层</span>
+</div>
+<div class="sb">
+  <div class="desc">整个项目不直接使用 <code>add_executable()</code>，而是通过三层封装来保证跨平台兼容：</div>
+
+  <div class="section l1 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="badge b1">5a</span><span class="title">三层封装调用链</span></div><div class="sb">
+    <pre><span class="cmt"># 以 examples 为例：</span>
+
+<span class="cmt"># 第1层: examples/CMakeLists.txt 中调用</span>
+<span class="fn">cutlass_example_add_executable</span>(06_xe_fmha_fwd_prefill_bfloat16_t_hdim128 06_xe_fmha_fwd.cpp)
+    │
+    ├─ <span class="cmt"># 第2层: 内部调用 cutlass_add_executable() (来自 SYCL.cmake)</span>
+    ├─ <span class="fn">target_link_libraries</span>(... CUTLASS cutlass_tools_util_includes ...)
+    ├─ <span class="kw">if</span>(CUTLASS_ENABLE_SYCL)
+    │    <span class="fn">add_onemkl_to_target</span>(...)
+    │    <span class="fn">add_sycl_to_target</span>(...)
+    ├─ <span class="fn">install</span>(TARGETS ...)
+    └─ <span class="fn">cutlass_add_executable_tests</span>(...)
+
+<span class="cmt"># benchmarks 类似，但多了 SUITE 概念：</span>
+<span class="fn">cutlass_benchmark_add_executable</span>(NAME SUITE ...)
+    │
+    ├─ <span class="fn">cutlass_add_executable</span>(...)
+    ├─ <span class="fn">target_link_libraries</span>(... benchmark::benchmark ...)
+    └─ <span class="fn">add_dependencies</span>(<span class="num">${SUITE}</span> <span class="num">${NAME}</span>)</pre>
+  </div></div>
+
+  <div class="section l1 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="badge b1">5b</span><span class="title">宏函数速查表</span></div><div class="sb">
+    <table>
+      <tr><th>宏函数</th><th>定义位置</th><th>作用</th></tr>
+      <tr><td><code>cutlass_add_library()</code></td><td>SYCL.cmake:29</td><td>创建库 + 标准编译选项 + C++17</td></tr>
+      <tr><td><code>cutlass_add_executable()</code></td><td>SYCL.cmake:56</td><td>创建可执行文件，.cu 当 CXX 处理</td></tr>
+      <tr><td><code>add_sycl_to_target()</code></td><td>FindDPCPP.cmake:140</td><td>注入 -fsycl 编译+链接选项</td></tr>
+      <tr><td><code>add_onemkl_to_target()</code></td><td>onemkl.cmake:82</td><td>链接 oneMKL (系统或自建)</td></tr>
+      <tr><td><code>cutlass_example_add_executable()</code></td><td>examples/CMakeLists.txt:36</td><td>示例专用：链接依赖 + SYCL/oneMKL + 安装 + 测试</td></tr>
+      <tr><td><code>cutlass_benchmark_add_executable()</code></td><td>benchmarks/CMakeLists.txt:55</td><td>基准测试专用：链接 benchmark + 加入 SUITE</td></tr>
+      <tr><td><code>cutlass_benchmark_add_suite()</code></td><td>benchmarks/CMakeLists.txt:34</td><td>创建 benchmark 套件 (custom target)</td></tr>
+      <tr><td><code>cutlass_add_executable_tests()</code></td><td>test/CMakeLists.txt</td><td>为可执行文件注册 CTest</td></tr>
+      <tr><td><code>cutlass_apply_standard_compile_options()</code></td><td>CMakeLists.txt</td><td>设置 warning flags、include dirs、defines</td></tr>
+      <tr><td><code>cutlass_generate_kernel_filter_and_testlist_files()</code></td><td>customConfigs.cmake:39</td><td>用 Python 脚本生成 kernel filter/testlist</td></tr>
+    </table>
+  </div></div>
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ═══════════════════════════ LEVEL 6 ═══════════════════════════ -->
+<div class="section l0 open" id="l6-examples">
+<div class="sh" onclick="this.parentElement.classList.toggle('open')">
+  <span class="ar">▶</span><span class="badge b0">Level 6</span>
+  <span class="title">子系统详解 — examples/ benchmarks/ test/ tools/</span>
+</div>
+<div class="sb">
+
+  <div class="section l1 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="badge b1">6a</span><span class="title">examples/ — 示例构建系统 (136 行)</span></div><div class="sb">
+    <div class="desc"><strong>核心逻辑：</strong>SYCL_INTEL_TARGET 为真时，循环 add_subdirectory 所有 BMG 示例。</div>
+    <pre><span class="cmt"># SYCL 模式下遍历 23 个示例子目录</span>
+<span class="kw">if</span>(CUTLASS_ENABLE_SYCL)
+  <span class="kw">if</span>(SYCL_INTEL_TARGET)
+    <span class="kw">foreach</span>(EXAMPLE
+      00_bmg_gemm 00_bmg_gemm/legacy
+      01_bmg_gemm_with_collective_builder
+      02_bmg_gemm_mixed_dtype 02_bmg_gemm_mixed_dtype/legacy
+      03_bmg_gemm_streamk 03_bmg_gemm_streamk/legacy
+      04_bmg_grouped_gemm 04_bmg_grouped_gemm/legacy
+      05_bmg_gemm_with_epilogues 05_bmg_gemm_with_epilogues/legacy
+      06_bmg_flash_attention 06_bmg_flash_attention/legacy
+      07_bmg_dual_gemm 08_bmg_gemm_f8
+      09_bmg_grouped_gemm_f8 09_bmg_grouped_gemm_f8/legacy
+      10_bmg_grouped_gemm_mixed_dtype
+      11_xe20_cutlass_library
+      12_xe20_moe_gemm_cute_interface
+      13_bmg_gemm_bias
+      )
+      <span class="fn">add_subdirectory</span>(<span class="num">${EXAMPLE}</span>)
+    <span class="kw">endforeach</span>()
+  <span class="kw">endif</span>()
+  <span class="fn">add_subdirectory</span>(generics)
+  <span class="fn">add_subdirectory</span>(nv_sycl)
+  <span class="fn">add_subdirectory</span>(cute)
+<span class="kw">else</span>()
+  <span class="fn">message</span>(STATUS <span class="str">"CUTLASS_ENABLE_SYCL is OFF - no examples will be built"</span>)
+<span class="kw">endif</span>()</pre>
+      <div class="desc" style="margin-top:.5rem">每个示例子目录有自己的 CMakeLists.txt，用 <code>cutlass_example_add_executable()</code> 创建 target。例如 <code>06_bmg_flash_attention/CMakeLists.txt</code> 通过双重循环 (HEAD_DIM × INPUT_TYPE) 从一个源文件生成 ~36 个 target。</div>
+  </div></div>
+
+  <div class="section l1 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="badge b1">6b</span><span class="title">benchmarks/ — 基准测试系统 (128 行)</span></div><div class="sb">
+    <div class="desc">使用 <strong>SUITE</strong> 概念组织 benchmark target。每个 benchmark 必须属于一个 suite。</div>
+    <pre><span class="cmt"># 定义 SUITE</span>
+<span class="fn">cutlass_benchmark_add_suite</span>(cutlass_benchmarks_gemm SUPERSUITE cutlass_benchmarks)
+
+<span class="cmt"># 根据 SYCL 状态添加不同的子目录</span>
+<span class="fn">set</span>(SUBDIRS gemm)
+<span class="kw">if</span>(SYCL_INTEL_TARGET)
+  <span class="fn">list</span>(APPEND SUBDIRS flash_attention)
+  <span class="fn">list</span>(APPEND SUBDIRS gemm/legacy)
+<span class="kw">endif</span>()
+<span class="kw">foreach</span>(SUBDIR <span class="num">${SUBDIRS}</span>)
+  <span class="fn">add_subdirectory</span>(<span class="num">${SUBDIR}</span>)
+<span class="kw">endforeach</span>()</pre>
+      <div class="desc" style="margin-top:.5rem">Flash Attention benchmark 仅在 <code>SYCL_INTEL_TARGET</code> 时启用。每个 benchmark 用 <code>.in</code> 配置文件指定测试参数。</div>
+  </div></div>
+
+  <div class="section l1 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="badge b1">6c</span><span class="title">test/ — 单元测试系统</span></div><div class="sb">
+    <div class="desc">包含 <code>test/unit/</code> (单元测试) 和 <code>test/self_contained_includes/</code> (头文件自包含检查) 两个子系统。用 <code>cutlass_add_executable_tests()</code> 注册 CTest 测试。</div>
+  </div></div>
+
+  <div class="section l1 open"><div class="sh" onclick="this.parentElement.classList.toggle('open')"><span class="ar">▶</span><span class="badge b1">6d</span><span class="title">tools/ — 工具子系统</span></div><div class="sb">
+    <div class="desc">包含 3 个子目录：</div>
+    <div class="info-grid">
+      <div class="info-item"><strong>tools/library/</strong>构建 libcutlass 动态库/静态库 (CUTLASS 的运行时库)</div>
+      <div class="info-item"><strong>tools/profiler/</strong>构建 cutlass_profiler (CUDA 路径的性能分析器)</div>
+      <div class="info-item"><strong>tools/util/</strong>构建 cutlass_tools_util_includes (工具头文件接口库)</div>
+    </div>
+  </div></div>
+
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ═══════════════════════════ LEVEL 7 ═══════════════════════════ -->
+<div class="section l0 open" id="l7-vars">
+<div class="sh" onclick="this.parentElement.classList.toggle('open')">
+  <span class="ar">▶</span><span class="badge b0">Level 7</span>
+  <span class="title">完整变量依赖图 — 所有 CMake 变量及其影响链</span>
+</div>
+<div class="sb">
+
+  <div class="desc">以下展示所有关键 CMake 变量及其级联效应：</div>
+
+  <div class="mode-tabs" id="var-tabs">
+    <button class="mode-tab active" onclick="switchTab('var','v1')">顶层开关</button>
+    <button class="mode-tab" onclick="switchTab('var','v2')">SYCL 专用</button>
+    <button class="mode-tab" onclick="switchTab('var','v3')">CUDA 专用</button>
+    <button class="mode-tab" onclick="switchTab('var','v4')">完整级联图</button>
+  </div>
+
+  <div class="mode-content active" id="var-v1">
+    <table>
+      <tr><th>变量</th><th>默认值</th><th>影响</th></tr>
+      <tr><td>CUTLASS_ENABLE_SYCL</td><td>OFF</td><td>决定走 SYCL 还是 CUDA 路线。影响所有子系统的行为和可用性。</td></tr>
+      <tr><td>CUTLASS_ENABLE_HEADERS_ONLY</td><td>OFF</td><td>ON 时关闭 examples/tools/library/tests。只安装头文件。</td></tr>
+      <tr><td>CUTLASS_ENABLE_EXAMPLES</td><td>!HEADERS_ONLY</td><td>控制 examples/ 目录是否被 add_subdirectory</td></tr>
+      <tr><td>CUTLASS_ENABLE_TOOLS</td><td>!HEADERS_ONLY</td><td>控制 tools/ 目录是否被 add_subdirectory</td></tr>
+      <tr><td>CUTLASS_ENABLE_LIBRARY</td><td>!HEADERS_ONLY</td><td>控制 tools/library 是否构建</td></tr>
+      <tr><td>CUTLASS_ENABLE_TESTS</td><td>!HEADERS_ONLY (仅顶层)</td><td>控制 test/ + GTest 是否启用</td></tr>
+      <tr><td>CUTLASS_ENABLE_PROFILER</td><td>跟随 LIBRARY</td><td>控制 tools/profiler 是否构建 (CUDA 路径)</td></tr>
+      <tr><td>CUTLASS_ENABLE_BENCHMARKS</td><td>ON</td><td>控制 benchmarks/ 是否启用 + Google Benchmark 下载</td></tr>
+      <tr><td>CMAKE_BUILD_TYPE</td><td>(空)</td><td>Debug/Release，影响编译优化级别</td></tr>
+      <tr><td>CMAKE_EXPORT_COMPILE_COMMANDS</td><td>OFF</td><td>ON 时生成 compile_commands.json</td></tr>
+    </table>
+  </div>
+
+  <div class="mode-content" id="var-v2">
+    <table>
+      <tr><th>变量</th><th>作用</th></tr>
+      <tr><td>DPCPP_SYCL_TARGET</td><td><strong>核心变量。</strong>可取值: bmg, intel_gpu_bmg_g21, intel_gpu_bmg_g31, pvc, intel_gpu_pvc, spir64, nvptx64-nvidia-cuda。决定 GPU 目标设备。</td></tr>
+      <tr><td>CUTLASS_SYCL_PROFILING_ENABLED</td><td>ON 时添加 PROFILE 编译宏，启用 SYCL event-based profiling。</td></tr>
+      <tr><td>CUTLASS_SYCL_RUNNING_CI</td><td>CI 环境标志。影响测试超时和默认参数。</td></tr>
+      <tr><td>CUTLASS_SYCL_BUILTIN_ENABLE</td><td>ON 时使用内建函数而非 SPIR-V 扩展 (回退模式)。</td></tr>
+      <tr><td>DPCPP_USER_FLAGS</td><td>用户自定义的额外 DPC++ 编译选项。</td></tr>
+      <tr><td>CUTLASS_SYCL_DISCONNECT_ONEMKL_UPDATE</td><td>ON 时禁止 oneMKL 更新 (默认 YES)。</td></tr>
+      <tr><td>SYCL_INTEL_TARGET</td><td><strong>派生变量。</strong>DPCPP_SYCL_TARGET 为 Intel GPU 时自动为真。控制是否构建 examples 和 flash_attention benchmark。</td></tr>
+      <tr><td>SYCL_NVIDIA_TARGET</td><td><strong>派生变量。</strong>DPCPP_SYCL_TARGET=nvptx64-nvidia-cuda 时为真。</td></tr>
+    </table>
+  </div>
+
+  <div class="mode-content" id="var-v3">
+    <table>
+      <tr><th>变量</th><th>作用</th></tr>
+      <tr><td>CUTLASS_NVCC_ARCHS_SUPPORTED</td><td>NVCC 支持的 CUDA 架构列表 (如 80;90a)</td></tr>
+      <tr><td>CUTLASS_ENABLE_CUBLAS</td><td>是否启用 cuBLAS 集成</td></tr>
+      <tr><td>CUTLASS_ENABLE_CUDNN</td><td>是否启用 cuDNN 集成</td></tr>
+      <tr><td>CUTLASS_TEST_LEVEL</td><td>测试级别 (0=L0, 1=L1)，影响 kernel filter 生成</td></tr>
+      <tr><td>CUTLASS_BUILD_FOR_PROFILER_REGRESSIONS</td><td>是否为 profiler regression 构建，影响 kernel testlist 生成</td></tr>
+    </table>
+  </div>
+
+  <div class="mode-content" id="var-v4">
+    <pre style="font-size:.75rem;line-height:1.7">
+CUTLASS_ENABLE_HEADERS_ONLY ──OFF──▶ examples=ON, tools=ON, library=ON, tests=ON
+        │
+        ├──ON──▶ examples=OFF, tools=OFF, library=OFF, tests=OFF → 只装头文件
+        │
+CUTLASS_ENABLE_SYCL ──ON──▶ SYCL 路线
+        │   ├─ DPCPP_SYCL_TARGET=bmg → SYCL_INTEL_TARGET=ON → SYCL_DEVICES=bmg-g21,bmg-g31
+        │   ├─ include(SYCL.cmake) → 重定义 add_library/add_executable
+        │   ├─ find_package(DPCPP) → DPCPP::DPCPP 接口库 (-fsycl flags)
+        │   ├─ include(onemkl.cmake) → 下载/查找 oneMKL
+        │   ├─ examples: 构建 00~13_bmg_* 示例
+        │   ├─ benchmarks: gemm + flash_attention (SYCL_INTEL_TARGET 时)
+        │   └─ 编译: icpx -fsycl -fsycl-targets=spir64_gen
+        │
+        └──OFF──▶ CUDA 路线 (默认)
+            ├─ include(CUDA.cmake) → NVCC 架构检测
+            ├─ examples: 不构建 (打印提示)
+            ├─ benchmarks: 只构建 gemm (CUDA)
+            ├─ tools/profiler: 构建 cutlass_profiler
+            └─ 编译: nvcc + g++
+
+CUTLASS_ENABLE_TOOLS ──ON──▶ tools/library + tools/profiler + tools/util
+CUTLASS_ENABLE_TESTS ──ON──▶ test/unit + test/self_contained_includes + GTest
+CUTLASS_ENABLE_BENCHMARKS ──ON──▶ benchmarks/gemm [+ flash_attention if SYCL_INTEL]</pre>
+  </div>
+
+</div>
+</div>
+
+<!-- ═══════════════════════════ SUMMARY ═══════════════════════════ -->
+<div class="flow-arrow">▼</div>
+
+<div class="section l0 open" id="l-summary">
+<div class="sh" onclick="this.parentElement.classList.toggle('open')">
+  <span class="ar">▶</span><span class="badge b0">Summary</span>
+  <span class="title">完整执行流程 — 从 cmake 命令到 ninja 构建</span>
+</div>
+<div class="sb">
+  <div class="desc">以典型的 SYCL 构建为例，完整的时间线：</div>
+  <pre style="line-height:1.9;font-size:.8rem">
+┌──────────────────────────────────────────────────────────────────────────┐
+│ <strong>Phase 1: Configure</strong>  (cmake -G Ninja -B build -DCUTLASS_ENABLE_SYCL=ON ...) │
+│                                                                          │
+│  ① cmake_minimum_required(3.22)                                          │
+│  ② project(CUTLASS VERSION ... LANGUAGES CXX)                            │
+│  ③ CUTLASS_ENABLE_SYCL=ON → 跳过 CUDA.cmake                              │
+│  ④ 校验 DPCPP_SYCL_TARGET=bmg → SYCL_INTEL_TARGET=ON                     │
+│  ⑤ find_package(DPCPP) → FindDPCPP.cmake:                               │
+│     · 创建 DPCPP::DPCPP (INTERFACE IMPORTED)                             │
+│     · DPCPP_FLAGS = -fsycl                                               │
+│     · 映射 bmg → bmg-g21 + bmg-g31                                       │
+│     · SYCL_TARGET = spir64_gen                                           │
+│     · SPIR-V 扩展: 根据编译器版本选择                                     │
+│  ⑥ include(SYCL.cmake) → 定义 cutlass_add_library/add_executable         │
+│  ⑦ include(customConfigs.cmake) → Python3, profiler config               │
+│  ⑧ include(onemkl.cmake) → 下载/查找 oneMKL (v0.6, rng domain)          │
+│  ⑨ CUTLASS_ENABLE_EXAMPLES=ON → add_subdirectory(examples)               │
+│     → examples/CMakeLists.txt: SYCL_INTEL_TARGET=ON                      │
+│     → 循环 add_subdirectory(00_bmg_gemm ... 13_bmg_gemm_bias)           │
+│     → 每个示例调用 cutlass_example_add_executable()                       │
+│       → cutlass_add_executable() → .cu 当 CXX 处理                        │
+│       → add_onemkl_to_target() → 链接 libonemkl.so                        │
+│       → add_sycl_to_target() → 注入 -fsycl flags                          │
+│  ⑩ CUTLASS_ENABLE_BENCHMARKS=ON → add_subdirectory(benchmarks)           │
+│  ⑪ CUTLASS_ENABLE_TESTS=ON → add_subdirectory(test)                      │
+│  ⑫ CUTLASS_ENABLE_TOOLS=ON → add_subdirectory(tools)                     │
+│  ⑬ 生成: build.ninja, CMakeCache.txt, rules.ninja, compile_commands.json │
+└──────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌──────────────────────────────────────────────────────────────────────────┐
+│ <strong>Phase 2: Build</strong>  (ninja &lt;target&gt;)                                │
+│                                                                          │
+│  ① Ninja 读取 build.ninja                                                │
+│  ② include CMakeFiles/rules.ninja → 加载规则模板                          │
+│  ③ 查找 target → 展开 DAG (phony → 真实输出 → 对象文件 → 源文件)         │
+│  ④ 对每个过期的边执行对应的命令:                                          │
+│     · CXX_COMPILER: icpx -fsycl ... -c source.cpp → source.o             │
+│     · CXX_EXECUTABLE_LINKER: icpx -fsycl ... *.o → executable            │
+│  ⑤ 输出: 可执行文件、库文件、测试结果                                     │
+└──────────────────────────────────────────────────────────────────────────┘
+  </pre>
+</div>
+</div>
+
+<script>
+function switchTab(group,step){
+  document.querySelectorAll(`#${group}-tabs .mode-tab`).forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll(`[id^="${group}-"]`).forEach(c=>c.classList.remove('active'));
+  document.getElementById(`${group}-${step}`).classList.add('active');
+  event.target.classList.add('active');
+}
+</script>
+</body>
+</html>

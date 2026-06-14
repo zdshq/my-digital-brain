@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>06_bmg_flash_attention 编译与运行流程</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --text-dim: #8b949e;
+    --accent: #58a6ff;
+    --accent2: #f0883e;
+    --accent3: #3fb950;
+    --accent4: #d2a8ff;
+    --accent5: #ff7b72;
+    --level1: #1a2332;
+    --level2: #1a2a1a;
+    --level3: #2a1a2a;
+    --level4: #1a1a2a;
+    --level5: #2a2a1a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    padding: 2rem;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: 1.8rem;
+    text-align: center;
+    margin-bottom: 0.3rem;
+    color: var(--accent);
+  }
+  .subtitle {
+    text-align: center;
+    color: var(--text-dim);
+    margin-bottom: 2rem;
+    font-size: 0.9rem;
+  }
+  .flow-tree { position: relative; }
+
+  /* ── Section cards ── */
+  .section {
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: box-shadow 0.15s;
+  }
+  .section:hover { box-shadow: 0 0 0 1px var(--border); }
+  .section.level-0 { border-left: 4px solid var(--accent);  background: var(--surface); }
+  .section.level-1 { border-left: 4px solid var(--accent2); margin-left: 1.5rem; background: var(--level1); }
+  .section.level-2 { border-left: 4px solid var(--accent3); margin-left: 1.5rem; background: var(--level2); }
+  .section.level-3 { border-left: 4px solid var(--accent4); margin-left: 1.5rem; background: var(--level3); }
+  .section.level-4 { border-left: 4px solid var(--accent5); margin-left: 1.5rem; background: var(--level4); }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    padding: 0.6rem 1rem;
+    cursor: pointer;
+    user-select: none;
+    gap: 0.5rem;
+  }
+  .section-header:hover { background: rgba(255,255,255,0.03); }
+  .section-body { display: none; padding: 0 1rem 1rem 1rem; }
+  .section.open .section-body { display: block; }
+  .section.open .section-header { border-bottom: 1px solid var(--border); }
+
+  .arrow {
+    display: inline-block;
+    width: 16px;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    transition: transform 0.15s;
+  }
+  .section.open .arrow { transform: rotate(90deg); }
+
+  .badge {
+    display: inline-block;
+    padding: 0.1em 0.5em;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    flex-shrink: 0;
+  }
+  .badge.build { background: #1f6feb33; color: #58a6ff; }
+  .badge.cpp   { background: #d2992233; color: #d29922; }
+  .badge.kernel{ background: #8957e533; color: #d2a8ff; }
+  .badge.gpu   { background: #da363333; color: #ff7b72; }
+  .badge.data  { background: #23863633; color: #3fb950; }
+
+  .title {
+    font-weight: 600;
+    font-size: 0.95rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .title small { color: var(--text-dim); font-weight: 400; }
+
+  .desc {
+    color: var(--text-dim);
+    font-size: 0.85rem;
+    margin-bottom: 0.5rem;
+  }
+  .filepath {
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 0.78rem;
+    color: var(--accent);
+    background: rgba(88,166,255,0.08);
+    padding: 0.15em 0.4em;
+    border-radius: 3px;
+    word-break: break-all;
+  }
+  .file-src  { color: var(--accent3); background: rgba(63,185,80,0.08); }
+  .file-hpp  { color: var(--accent4); background: rgba(210,168,255,0.08); }
+
+  /* ── Flow arrow between sections ── */
+  .flow-arrow {
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 1.2rem;
+    margin: 0.1rem 0;
+    margin-left: calc(1.5rem * var(--lvl, 0));
+  }
+
+  /* ── Code blocks ── */
+  pre {
+    background: #0d1117;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.6rem 0.8rem;
+    font-size: 0.78rem;
+    overflow-x: auto;
+    line-height: 1.45;
+    margin: 0.4rem 0;
+  }
+  code { font-family: 'SF Mono', 'Fira Code', monospace; }
+  .kw  { color: #ff7b72; }
+  .fn  { color: #d2a8ff; }
+  .str { color: #a5d6ff; }
+  .cmt { color: #8b949e; font-style: italic; }
+  .num { color: #79c0ff; }
+  .ty  { color: #ffa657; }
+
+  /* ── Step numbers ── */
+  .step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #000;
+    font-weight: 700;
+    font-size: 0.7rem;
+    margin-right: 0.4rem;
+    flex-shrink: 0;
+  }
+  .level-1 .step-num { background: var(--accent2); }
+  .level-2 .step-num { background: var(--accent3); }
+  .level-3 .step-num { background: var(--accent4); }
+  .level-4 .step-num { background: var(--accent5); }
+
+  /* ── Info grid ── */
+  .info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+  }
+  .info-item {
+    background: rgba(255,255,255,0.03);
+    border-radius: 4px;
+    padding: 0.4rem 0.6rem;
+    font-size: 0.8rem;
+  }
+  .info-item strong { color: var(--accent); display: block; font-size: 0.7rem; text-transform: uppercase; }
+
+  /* ── Tabs for modes ── */
+  .mode-tabs {
+    display: flex;
+    gap: 0.3rem;
+    margin: 0.5rem 0;
+    flex-wrap: wrap;
+  }
+  .mode-tab {
+    padding: 0.25em 0.7em;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    background: transparent;
+    color: var(--text-dim);
+    transition: all 0.15s;
+  }
+  .mode-tab.active {
+    background: var(--accent);
+    color: #000;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .mode-content { display: none; }
+  .mode-content.active { display: block; }
+
+  /* ── Toggle all button ── */
+  .toolbar {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: center;
+    margin-bottom: 1.5rem;
+  }
+  .btn {
+    padding: 0.35em 1em;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: all 0.15s;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Summary box ── */
+  .summary-box {
+    background: linear-gradient(135deg, #1f6feb22, #8957e522);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.2rem;
+    margin: 1.5rem 0;
+    font-size: 0.9rem;
+  }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    body { padding: 1rem; }
+    .section.level-1, .section.level-2, .section.level-3, .section.level-4 { margin-left: 0.5rem; }
+  }
+</style>
+</head>
+<body>
+
+<h1>06_bmg_flash_attention</h1>
+<p class="subtitle">Xe FMHA (Flash Multi-Head Attention) — 编译 & 运行流程全景图</p>
+
+<div class="toolbar">
+  <button class="btn" onclick="expandAll()">展开全部</button>
+  <button class="btn" onclick="collapseAll()">折叠全部</button>
+  <button class="btn" onclick="expandToLevel(2)">展开到 Level 2</button>
+  <button class="btn" onclick="expandToLevel(3)">展开到 Level 3</button>
+</div>
+
+<div class="summary-box">
+  <strong>一句话概述：</strong>
+  整个流程从 <code>CMake</code> 编译系统开始，
+  用不同的预处理器宏把 <strong>同一个源文件</strong> 编译成几十个二进制文件，
+  每个二进制在运行时通过 <strong>模板元编程</strong> 实例化出特定配置的 GPU 内核，
+  内核在 Intel GPU 上执行 Flash Attention V2 算法。
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- LEVEL 0: 项目全局 -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<div class="flow-tree">
+
+<div class="section level-0 open" id="sec-cmake">
+<div class="section-header" onclick="toggle(this.parentElement)">
+  <span class="arrow">▶</span>
+  <span class="badge build">Level 0</span>
+  <span class="title">项目顶层 — CMake 编译系统</span>
+</div>
+<div class="section-body">
+
+  <div class="desc">
+    这是 <strong>最外层</strong>：整个 sycl-tla 项目的构建入口。所有子目录、依赖项、编译器标志都在这里配置。
+  </div>
+
+  <div class="info-grid">
+    <div class="info-item"><strong>文件</strong><span class="filepath">CMakeLists.txt</span> (1338 行)</div>
+    <div class="info-item"><strong>编译器</strong>Intel DPC++ (Clang ≥ 19)</div>
+    <div class="info-item"><strong>标准</strong>C++17</div>
+    <div class="info-item"><strong>GPU 目标</strong>BMG (Battlemage)</div>
+    <div class="info-item"><strong>构建系统</strong>CMake + Ninja</div>
+    <div class="info-item"><strong>关键依赖</strong>oneMKL, SPIR-V</div>
+  </div>
+
+  <p style="margin-top:0.5rem;"><strong>核心构建命令：</strong></p>
+  <pre><span class="cmt"># 1. 配置 (生成 Ninja 构建文件)</span>
+cmake -G Ninja -B build \
+  -D<span class="kw">CUTLASS_ENABLE_SYCL</span>=<span class="str">ON</span> \
+  -D<span class="kw">DPCPP_SYCL_TARGET</span>=<span class="str">"bmg"</span> \
+  -D<span class="kw">CMAKE_CXX_COMPILER</span>=<span class="str">/path/to/dpcpp</span> \
+  -D<span class="kw">CMAKE_BUILD_TYPE</span>=<span class="str">Release</span>
+
+<span class="cmt"># 2. 编译特定 target (例如: prefill, bf16, head_dim=128)</span>
+ninja -C build <span class="fn">06_xe_fmha_fwd_prefill_bfloat16_t_hdim128</span></pre>
+
+  <div class="desc" style="margin-top:0.5rem;">
+    CMake 配置流程：<strong>顶层 CMakeLists.txt</strong> → 查找 DPCPP 编译器 →
+    加载 <span class="filepath">SYCL.cmake</span> / <span class="filepath">onemkl.cmake</span> →
+    添加 <span class="filepath">examples/</span> 子目录 →
+    进入 <span class="filepath">examples/06_bmg_flash_attention/CMakeLists.txt</span>
+  </div>
+
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- LEVEL 1: Example CMake -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<div class="section level-1 open" id="sec-ex-cmake">
+<div class="section-header" onclick="toggle(this.parentElement)">
+  <span class="arrow">▶</span>
+  <span class="badge build">Level 1</span>
+  <span class="title">examples/06_bmg_flash_attention/ — 示例构建定义</span>
+</div>
+<div class="section-body">
+
+  <div class="desc">
+    <strong>关键文件：</strong><span class="filepath">examples/06_bmg_flash_attention/CMakeLists.txt</span>
+  </div>
+  <div class="desc">
+    这里用 <strong>双重循环</strong> 生成所有编译目标。一个源文件 → 多个二进制。
+  </div>
+
+  <pre><span class="cmt">// 遍历 4 种 Head_Dim × 3 种数据类型</span>
+<span class="kw">foreach</span>(HEAD_DIM 64 96 128 192)
+  <span class="kw">foreach</span>(INPUT_TYPE bfloat16_t float_e5m2_t float_e4m3_t)
+
+    <span class="cmt">// 每个组合生成 2~3 个 target：</span>
+    <span class="fn">cutlass_example_add_executable</span>(
+      06_xe_fmha_fwd_prefill_${INPUT_TYPE}_hdim${HEAD_DIM}
+      06_xe_fmha_fwd.cpp               <span class="cmt">// ← 同一个源文件！</span>
+    )
+    <span class="fn">cutlass_example_add_executable</span>(
+      06_xe_fmha_fwd_decode_${INPUT_TYPE}_hdim${HEAD_DIM}
+      06_xe_fmha_fwd.cpp               <span class="cmt">// ← 同一个源文件！</span>
+    )
+    <span class="cmt">// 还有 decode_persistent (hdim≠192 时)</span>
+
+    <span class="cmt">// 行为差异全靠编译时宏：</span>
+    <span class="fn">target_compile_definitions</span>(... <span class="kw">PRIVATE</span>
+      HEAD_DIM=${HEAD_DIM}  <span class="cmt">// 例如 HEAD_DIM=128</span>
+      PREFILL               <span class="cmt">// 或者 DECODE / DECODE+PERSISTENT</span>
+      INPUT_TYPE=${INPUT_TYPE}
+      IS_BFLOAT16           <span class="cmt">// 或者 IS_FLOAT_E5M2 / IS_FLOAT_E4M3</span>
+      SHOW_DIFF=1
+    )
+  <span class="kw">endforeach</span>()
+<span class="kw">endforeach</span>()</pre>
+
+  <div class="info-grid">
+    <div class="info-item"><strong>生成 target 总数</strong>4×3×(2+2) ≈ 36 个</div>
+    <div class="info-item"><strong>源文件</strong>仅 1 个: <code>06_xe_fmha_fwd.cpp</code></div>
+    <div class="info-item"><strong>运行器头文件</strong><code>xe_fmha_fwd_runner.hpp</code></div>
+    <div class="info-item"><strong>库头文件</strong><code>applications/flash_attention_v2/</code></div>
+  </div>
+
+  <div class="desc" style="margin-top:0.5rem;">
+    编译宏决定了三个维度：
+    <br>① <strong>模式</strong>：PREFILL (训练/多token) vs DECODE (推理/单token)
+    <br>② <strong>Head 维度</strong>：64 / 96 / 128 / 192
+    <br>③ <strong>数据类型</strong>：bfloat16 / float_e5m2 (FP8 E5M2) / float_e4m3 (FP8 E4M3)
+  </div>
+
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- LEVEL 2: main() entry point -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<div class="section level-2 open" id="sec-main">
+<div class="section-header" onclick="toggle(this.parentElement)">
+  <span class="arrow">▶</span>
+  <span class="badge cpp">Level 2</span>
+  <span class="title">程序入口 — main() 函数 (运行时阶段)</span>
+</div>
+<div class="section-body">
+
+  <div class="desc">
+    <strong>关键文件：</strong><span class="filepath file-src">examples/06_bmg_flash_attention/06_xe_fmha_fwd.cpp</span>
+  </div>
+
+  <div class="desc">这是整个程序的 <strong>main()</strong> 函数，运行时分 4 步：</div>
+
+  <pre><span class="cmt">// ===== 步骤 1: 解析命令行参数 =====</span>
+<span class="fn">Options</span> options;
+<span class="fn">options.parse</span>(argc, argv);
+<span class="cmt">// --batch, --num_heads_q, --seq_len_qo, --seq_len_kv, --head_size_qk...
+// --is_causal, --varlen, --use_paged_kv, --scheduler...</span>
+
+<span class="cmt">// ===== 步骤 2: 根据编译宏选择 Tile Shape =====</span>
+<span class="kw">#ifdef</span> <span class="fn">PREFILL</span>
+  <span class="kw">#if</span> HEAD_DIM == <span class="num">128</span>
+    <span class="kw">using</span> <span class="fn">ShapeQK</span>  = Shape&lt;_256, _32, _32&gt;;   <span class="cmt">// Q*K 矩阵乘法 tile 形状</span>
+    <span class="kw">using</span> <span class="fn">ShapePV</span>  = Shape&lt;_256, _32, _32&gt;;   <span class="cmt">// P*V 矩阵乘法 tile 形状</span>
+    <span class="kw">using</span> <span class="fn">ShapeOut</span> = Shape&lt;_256, _128&gt;;       <span class="cmt">// 输出 tile 形状</span>
+    <span class="kw">using</span> <span class="fn">SubgroupLayoutQK</span> = Layout&lt;Shape&lt;_16, _1, _1&gt;&gt;;
+  <span class="kw">#endif</span>
+<span class="kw">#elif</span> <span class="kw">defined</span>(<span class="fn">DECODE</span>)
+  <span class="kw">using</span> <span class="fn">ShapeQK</span> = Shape&lt;_1, <span class="fn">KV_TILE_SIZE</span>, _64&gt;;  <span class="cmt">// Decode: Q seq_len=1</span>
+  <span class="kw">using</span> <span class="fn">ShapePV</span> = Shape&lt;_1, _32, <span class="fn">KV_TILE_SIZE</span>&gt;;
+<span class="kw">#endif</span>
+
+<span class="cmt">// ===== 步骤 3: 选择数据类型 =====</span>
+<span class="kw">#ifdef</span> <span class="fn">IS_FLOAT_E5M2</span>
+  <span class="kw">using</span> <span class="fn">ElementQ</span> = cutlass::float_e5m2_t;
+<span class="kw">#elif</span> <span class="kw">defined</span>(<span class="fn">IS_FLOAT_E4M3</span>)
+  <span class="kw">using</span> <span class="fn">ElementQ</span> = cutlass::float_e4m3_t;
+<span class="kw">#else</span>
+  <span class="kw">using</span> <span class="fn">ElementQ</span> = bfloat16_t;
+<span class="kw">#endif</span>
+
+<span class="cmt">// ===== 步骤 4: 根据 causal 标志 调用模板 =====</span>
+<span class="kw">return</span> options.is_causal
+  ? <span class="fn">FMHAConfig</span>&lt;<span class="kw">true</span>,  ShapeQK, ...&gt;::<span class="fn">run</span>(options)
+  : <span class="fn">FMHAConfig</span>&lt;<span class="kw">false</span>, ShapeQK, ...&gt;::<span class="fn">run</span>(options);</pre>
+
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- LEVEL 3: FMHAConfig -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<div class="section level-3 open" id="sec-config">
+<div class="section-header" onclick="toggle(this.parentElement)">
+  <span class="arrow">▶</span>
+  <span class="badge cpp">Level 3</span>
+  <span class="title">FMHAConfig — 模板组装工厂</span>
+</div>
+<div class="section-body">
+
+  <div class="desc">
+    <strong>关键文件：</strong><span class="filepath file-hpp">examples/06_bmg_flash_attention/xe_fmha_fwd_runner.hpp</span> (984 行)
+  </div>
+
+  <div class="desc">
+    <code>FMHAConfig&lt;...&gt;::run()</code>
+    <strong>不包含任何算法逻辑</strong>。它是纯模板元编程的"组装工厂"——
+    把 Tile Shape、数据类型、MMA 操作等编译时参数，组合成最终的 GPU 内核类型。
+  </div>
+
+  <div class="mode-tabs" id="config-tabs">
+    <button class="mode-tab active" onclick="switchMode('config','step1')">步骤 1: 获取硬件信息</button>
+    <button class="mode-tab" onclick="switchMode('config','step2')">步骤 2: 构建 MMA 类型</button>
+    <button class="mode-tab" onclick="switchMode('config','step3')">步骤 3: 组装 Mainloop</button>
+    <button class="mode-tab" onclick="switchMode('config','step4')">步骤 4: 组装 Epilogue</button>
+    <button class="mode-tab" onclick="switchMode('config','step5')">步骤 5: 组装 Kernel</button>
+    <button class="mode-tab" onclick="switchMode('config','step6')">步骤 6: 启动 + 验证</button>
+  </div>
+
+  <div class="mode-content active" id="config-step1">
+    <pre><span class="cmt">// 查询 GPU 有多少个 Xe Core (EU 数量)</span>
+<span class="fn">cutlass::KernelHardwareInfo</span> hw_info;
+hw_info.sm_count = <span class="fn">query_device_multiprocessor_count</span>(...);
+<span class="cmt">// BMG G21: 20 Xe Cores  → 用于 tile scheduler</span></pre>
+  </div>
+
+  <div class="mode-content" id="config-step2">
+    <pre><span class="cmt">// 用 CuTe 的 TiledMMA 模板构建矩阵乘法单元</span>
+<span class="kw">using</span> <span class="fn">MMAOperation</span> = XE_DPAS_TT&lt;...&gt;;      <span class="cmt">// Intel Xe DPAS 指令</span>
+<span class="kw">using</span> <span class="fn">TiledMMAQK</span> = <span class="fn">TiledMMAHelper</span>&lt;MMA_Atom&lt;MMAOperation&gt;,
+                               Layout&lt;TileShapeQK&gt;,
+                               SubgroupLayoutQK&gt;::<span class="fn">TiledMMA</span>;
+<span class="kw">using</span> <span class="fn">TiledMMAPV</span> = <span class="fn">TiledMMAHelper</span>&lt;MMA_Atom&lt;MMAOperation&gt;,
+                               Layout&lt;TileShapePV&gt;,
+                               SubgroupLayoutPV&gt;::<span class="fn">TiledMMA</span>;</pre>
+  </div>
+
+  <div class="mode-content" id="config-step3">
+    <pre><span class="cmt">// Mainloop = Q*K^T 和 P*V 两个矩阵乘法的循环体</span>
+<span class="kw">using</span> <span class="fn">CollectiveMainloop</span> = <span class="fn">FMHAFwdMainloop</span>&lt;
+    MainloopDispatchPolicy, Causal, CachedKV, PagedKV,
+    TiledMMAQK, TiledMMAPV, VTiles,
+    TensorQ, TensorK, TensorV, ...
+&gt;;</pre>
+  </div>
+
+  <div class="mode-content" id="config-step4">
+    <pre><span class="cmt">// Epilogue = 把最终结果写回全局内存</span>
+<span class="kw">using</span> <span class="fn">CollectiveEpilogue</span> = <span class="fn">FMHAFwdEpilogue</span>&lt;
+    CollectiveMainloop,
+    TileShapeOutput,
+    TensorO,
+    GmemTiledCopyO
+&gt;;</pre>
+  </div>
+
+  <div class="mode-content" id="config-step5">
+    <pre><span class="cmt">// 最终组装为完整的 GPU 内核类型</span>
+<span class="kw">using</span> <span class="fn">FMHAKernel</span> = <span class="fn">XeFMHAFwdKernel</span>&lt;
+    ProblemShapeType,
+    CollectiveMainloop,
+    CollectiveEpilogue,
+    XeFHMAIndividualTileScheduler     <span class="cmt">// 或 PersistentTileScheduler</span>
+&gt;;
+
+<span class="cmt">// 创建运行器对象</span>
+<span class="fn">ExampleRunner</span>&lt;FMHAKernel, isVarLen&gt; runner;
+<span class="kw">return</span> <span class="fn">runner.run</span>(options, hw_info);</pre>
+  </div>
+
+  <div class="mode-content" id="config-step6">
+    <pre><span class="cmt">// ExampleRunner::run() 执行流程：</span>
+
+<span class="cmt">// ① 初始化数据：Q, K, V, O 张量 (随机填充)</span>
+<span class="fn">initialize</span>(options);       <span class="cmt">// 分配 GPU 内存 + 填充随机数据</span>
+
+<span class="cmt">// ② 检查：当前问题规模是否被此内核配置支持</span>
+<span class="kw">if</span> (!<span class="fn">FMHAKernel::can_implement</span>(arguments)) <span class="kw">return</span> Error;
+
+<span class="cmt">// ③ 转换参数：Host-side → Device-side</span>
+<span class="kw">auto</span> params = <span class="fn">FMHAKernel::to_underlying_arguments</span>(arguments, workspace);
+
+<span class="cmt">// ④ Warmup (预热 GPU，确保时钟频率稳定)</span>
+<span class="kw">for</span> (<span class="kw">int</span> i = <span class="num">0</span>; i &lt; options.warmup; ++i)
+  <span class="fn">run</span>(params);              <span class="cmt">// ↓ → 进入 SYCL Kernel Launch</span>
+
+<span class="cmt">// ⑤ 验证：用 CPU 参考实现对比结果</span>
+<span class="kw">bool</span> passed = <span class="fn">verify</span>(shape, options.is_causal);
+
+<span class="cmt">// ⑥ 计时运行 (测量性能)</span>
+<span class="fn">GPU_Clock</span> timer;
+timer.start();
+<span class="kw">for</span> (<span class="kw">int</span> i = <span class="num">0</span>; i &lt; options.iterations; ++i)
+  <span class="fn">run</span>(params);              <span class="cmt">// ↓ → 进入 GPU Kernel</span>
+<span class="fn">compat::wait</span>();            <span class="cmt">// 等待 GPU 完成</span>
+<span class="cmt">// 输出: GB/s, TFlop/s, ms</span></pre>
+  </div>
+
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- LEVEL 4: SYCL Kernel Launch -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<div class="section level-4 open" id="sec-launch">
+<div class="section-header" onclick="toggle(this.parentElement)">
+  <span class="arrow">▶</span>
+  <span class="badge gpu">Level 4</span>
+  <span class="title">GPU 内核启动 — SYCL Launch</span>
+</div>
+<div class="section-body">
+
+  <div class="desc">
+    <strong>关键代码：</strong><span class="filepath file-hpp">xe_fmha_fwd_runner.hpp</span> 中的 <code>ExampleRunner::run(params)</code>
+  </div>
+
+  <pre><span class="cmt">// 1. 计算 grid / block 尺寸</span>
+<span class="kw">dim3</span> block = <span class="fn">FMHAKernel::get_block_shape</span>();
+<span class="cmt">// block = (SGPerWG × 16, 1, 1)  例如 Decode: (8×16, 1, 1) = (128, 1, 1)</span>
+<span class="cmt">//                                  Prefill: (16×16, 1,1) = (256, 1, 1)</span>
+<span class="kw">dim3</span> grid  = <span class="fn">FMHAKernel::get_grid_shape</span>(params);
+<span class="cmt">// grid = (V_tiles × batch × num_heads, Q_tiles, 1)</span>
+
+<span class="cmt">// 2. 配置 SYCL 启动属性</span>
+<span class="kw">int</span> smem_size = <span class="fn">FMHAKernel::SharedStorageSize</span>;
+
+<span class="kw">auto</span> launch_props = {
+    sycl::ext::oneapi::experimental::<span class="fn">work_group_scratch_size</span>(smem_size)
+};
+<span class="kw">auto</span> kernel_props = {
+    sycl::ext::oneapi::experimental::<span class="fn">sub_group_size</span>&lt;<span class="num">16</span>&gt;,   <span class="cmt">// SIMD 宽度</span>
+    sycl::ext::intel::experimental::<span class="fn">grf_size</span>&lt;<span class="num">256</span>&gt;         <span class="cmt">// 寄存器文件大小</span>
+};
+
+<span class="cmt">// 3. 提交到 GPU 队列</span>
+<span class="fn">compat::experimental::launch</span>&lt;
+    cutlass::device_kernel&lt;FMHAKernel&gt;,
+    FMHAKernel
+&gt;(policy, params);
+<span class="cmt">// → GPU 开始并行执行 XeFMHAFwdKernel::operator()</span></pre>
+
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- LEVEL 5: Kernel operator() -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<div class="section level-3 open" id="sec-kernel">
+<div class="section-header" onclick="toggle(this.parentElement)">
+  <span class="arrow">▶</span>
+  <span class="badge kernel">Level 5</span>
+  <span class="title">GPU 内核 — XeFMHAFwdKernel::operator()</span>
+</div>
+<div class="section-body">
+
+  <div class="desc">
+    <strong>关键文件：</strong><span class="filepath file-hpp">applications/flash_attention_v2/kernel/xe_fmha_fwd_kernel.hpp</span>
+  </div>
+
+  <div class="desc">
+    这是每个 Work-Group (WG) 在 GPU 上执行的入口函数。内核通过 <strong>Tile Scheduler</strong> 来决定每个 WG 负责计算哪些块。
+  </div>
+
+  <div class="section level-3 open" style="margin-top:0.5rem;">
+  <div class="section-header" onclick="toggle(this.parentElement)">
+    <span class="arrow">▶</span>
+    <span class="step-num">1</span>
+    <span class="title">Tile Scheduler 调度器</span>
+  </div>
+  <div class="section-body">
+    <div class="desc">
+      <strong>关键文件：</strong><span class="filepath file-hpp">applications/flash_attention_v2/kernel/xe_tile_scheduler.hpp</span>
+    </div>
+    <div class="desc">
+      调度器决定 "每个 WG 计算哪个 (Q块, V块, Head, Batch)"。有两种模式：
+    </div>
+
+    <div class="info-grid">
+      <div class="info-item">
+        <strong>Individual Scheduler</strong>
+        <span class="desc">每个 WG 处理 <strong>一个</strong> (Q, V, head, batch) 组合。<br>用于 Prefill 和普通 Decode。</span>
+      </div>
+      <div class="info-item">
+        <strong>Persistent Scheduler</strong>
+        <span class="desc">WG 持续循环，直到所有 tile 处理完毕。<br>用于 Decode Persistent 模式。<br>使用 Dynamic Split-K: 多 WG 协作处理同一 head 的不同 KV 分区。</span>
+      </div>
+    </div>
+
+    <pre><span class="cmt">// Individual Scheduler 的 Grid 布局：</span>
+<span class="cmt">// BlockIdxX = V tile 索引</span>
+<span class="cmt">// BlockIdxY = Q tile 索引</span>
+<span class="cmt">// BlockIdxZ = (batch, head) 扁平索引 → 运行时解码为 (head, batch)</span></pre>
+  </div>
+  </div>
+
+  <div class="section level-3 open" style="margin-top:0.3rem;">
+  <div class="section-header" onclick="toggle(this.parentElement)">
+    <span class="arrow">▶</span>
+    <span class="step-num">2</span>
+    <span class="title">为当前 Batch 计算序列长度 (支持 Varlen)</span>
+  </div>
+  <div class="section-body">
+    <pre><span class="cmt">// 若使用 Variable Length:</span>
+<span class="kw">auto</span> [seq_len_qo, seq_len_kv, seq_len_kv_cache] = <span class="fn">get_sequence_length_shape</span>(s, idx_b);
+<span class="cmt">// 从 cumulative sequence lengths 数组中查询每个 batch 的实际长度</span>
+
+<span class="cmt">// 计算 Causal Mask 的边界</span>
+<span class="kw">auto</span> offset = <span class="fn">cute::min</span>(seq_len_qo, seq_len_kv);
+<span class="kw">int</span> discard_seq_coord = seq_len_qo - offset;    <span class="cmt">// 需要 discard 的 Q 位置</span>
+<span class="kw">int</span> full_tile_offset  = seq_len_kv - offset;     <span class="cmt">// 完整 tile 的 KV 偏移</span></pre>
+  </div>
+  </div>
+
+  <div class="section level-3 open" style="margin-top:0.3rem;">
+  <div class="section-header" onclick="toggle(this.parentElement)">
+    <span class="arrow">▶</span>
+    <span class="step-num">3</span>
+    <span class="title">构造 2D 张量视图 (Q, K, V, O 切片)</span>
+  </div>
+  <div class="section-body">
+    <pre><span class="cmt">// 从全局内存构造当前 (head, batch) 的 2D 视图</span>
+<span class="kw">Tensor</span> Q = <span class="fn">make_tensor</span>(<span class="fn">make_gmem_ptr</span>(p.Q + offset_q),
+                    <span class="fn">make_layout</span>(shape_Q, p.dQ));        <span class="cmt">// (q, d)</span>
+<span class="kw">Tensor</span> K = <span class="fn">make_tensor</span>(<span class="fn">make_gmem_ptr</span>(p.K + offset_k),
+                    <span class="fn">make_layout</span>(shape_K, p.dK));        <span class="cmt">// (k, d)</span>
+<span class="kw">Tensor</span> V = <span class="fn">make_tensor</span>(<span class="fn">make_gmem_ptr</span>(p.V + offset_v),
+                    <span class="fn">make_layout</span>(shape_V, p.dV));        <span class="cmt">// (v, k)</span>
+<span class="kw">Tensor</span> O = <span class="fn">make_tensor</span>(<span class="fn">make_gmem_ptr</span>(p.O + offset_o),
+                    <span class="fn">make_layout</span>(shape_O, p.dO));        <span class="cmt">// (q, v)</span>
+<span class="cmt">// 这些是 CuTe "逻辑" 张量 —— 只记录 shape + stride，不分配内存</span></pre>
+  </div>
+  </div>
+
+  <div class="section level-3 open" style="margin-top:0.3rem;">
+  <div class="section-header" onclick="toggle(this.parentElement)">
+    <span class="arrow">▶</span>
+    <span class="step-num">4</span>
+    <span class="title">Mainloop — 核心计算循环</span>
+  </div>
+  <div class="section-body">
+    <pre><span class="cmt">// 初始化输出累加器</span>
+<span class="fn">FragA</span> tArA;                  <span class="cmt">// O 累加器 (q,v 寄存器片段)</span>
+<span class="fn">FragARow</span> tA_max, tA_sum;    <span class="cmt">// Softmax 辅助: 每行最大值, 每行和</span>
+
+<span class="cmt">// 调用 Mainloop (遍历所有 K 块)</span>
+<span class="fn">CollectiveMainloop</span> mainloop(params.mainloop, shared_storage.mainloop);
+mainloop(
+    Q(_,_,head_q,l_coord),    <span class="cmt">// Q 的 2D 切片</span>
+    K(_,_,head,l_coord),      <span class="cmt">// K 的 2D 切片</span>
+    V(_,_,head,l_coord),      <span class="cmt">// V 的 2D 切片</span>
+    tArA, tA_max, tA_sum,     <span class="cmt">// 输出累加器（引用传递）</span>
+    blk_qv,                   <span class="cmt">// 当前 WG 负责的 (Q, V) tile 坐标</span>
+    <span class="num">0</span>, k_blocks, k_blocks,    <span class="cmt">// K 块范围: [0, k_blocks)</span>
+    thr_id,                   <span class="cmt">// 当前线程 ID</span>
+    seq_len, seq_len_kv_cache,
+    idx_b,                    <span class="cmt">// batch 索引</span>
+    full_tile_offset, discard_seq_coord,
+    K_cache(...), V_cache(...)<span class="cmt">// 可选的 KV Cache 张量</span>
+);
+<span class="cmt">// ↑ mainloop 内部包含了 Q*K^T、Causal Mask、Softmax、P*V 的完整流程</span></pre>
+  </div>
+  </div>
+
+  <div class="section level-3 open" style="margin-top:0.3rem;">
+  <div class="section-header" onclick="toggle(this.parentElement)">
+    <span class="arrow">▶</span>
+    <span class="step-num">5</span>
+    <span class="title">同步屏障</span>
+  </div>
+  <div class="section-body">
+    <pre><span class="cmt">// Mainloop 和 Epilogue 共用 SLM (共享本地内存)</span>
+<span class="cmt">// 如果两者都使用了 SLM，需要一个 Group Barrier 来保证 Mainloop 完成</span>
+<span class="kw">if constexpr</span> (使用SLM) {
+  <span class="fn">sycl::group_barrier</span>(<span class="fn">get_work_group</span>&lt;<span class="num">3</span>&gt;());
+}</pre>
+  </div>
+  </div>
+
+  <div class="section level-3 open" style="margin-top:0.3rem;">
+  <div class="section-header" onclick="toggle(this.parentElement)">
+    <span class="arrow">▶</span>
+    <span class="step-num">6</span>
+    <span class="title">Epilogue — 写回输出</span>
+  </div>
+  <div class="section-body">
+    <pre><span class="cmt">// 完成 Softmax 归一化 + 将结果写回全局内存 O</span>
+<span class="fn">CollectiveEpilogue</span> epilogue{params.epilogue, shared_storage.epilogue};
+epilogue(
+    O(_,_,head_q,l_coord),   <span class="cmt">// 输出的 2D 切片</span>
+    tArA, tA_max, tA_sum,    <span class="cmt">// 累加器</span>
+    blk_qv, thr_id
+);</pre>
+  </div>
+  </div>
+
+  <!-- Kernel special: DynamicSplitK -->
+  <div class="desc" style="margin-top:0.8rem; padding: 0.6rem; background: rgba(255,123,114,0.08); border-radius: 6px;">
+    <strong>Persistent 模式特殊流程 (XeFMHAFwdDynamicSplitKernel)：</strong><br>
+    当使用 <code>decode_persistent</code> 目标时，多个 WG 协作处理同一 head 的不同 KV 分区。<br>
+    每个 WG 计算部分结果 → 写入 Global Memory → 原子计数器递增 → Leader WG 检查计数器 → 读取所有分区结果 → 做 <strong>split-k reduce</strong>（对齐 softmax 尺度）→ Epilogue 写回。
+  </div>
+
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- LEVEL 6: Mainloop 内部算法 -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<div class="section level-2 open" id="sec-mainloop-algo">
+<div class="section-header" onclick="toggle(this.parentElement)">
+  <span class="arrow">▶</span>
+  <span class="badge kernel">Level 6</span>
+  <span class="title">Mainloop 内部 — Flash Attention V2 算法详解</span>
+</div>
+<div class="section-body">
+
+  <div class="desc">
+    <strong>关键文件：</strong><span class="filepath file-hpp">applications/flash_attention_v2/collective/xe_fmha_fwd_mainloop.hpp</span>
+  </div>
+
+  <div class="desc" style="margin-bottom:0.8rem;">
+    Mainloop 是 Flash Attention 的<strong>算法核心</strong>。它在一个循环中分块处理 K 序列，
+    每块都包含 <strong>QK GEMM → Mask → Softmax → PV GEMM</strong> 四个步骤（经典的 Flash Attention V2 在线算法）。
+  </div>
+
+  <!-- 初始化 -->
+  <div class="section level-3 open">
+  <div class="section-header" onclick="toggle(this.parentElement)">
+    <span class="arrow">▶</span>
+    <span class="step-num">0</span>
+    <span class="title">初始化：Prefetch Q 和第一批 K 块</span>
+  </div>
+  <div class="section-body">
+    <pre><span class="cmt">// Q 矩阵预取到寄存器 (Q 在整个 K 循环中不变)</span>
+<span class="kw">for</span> (D...) <span class="fn">prefetch</span>(prefetch_q, pQgQ(_,_,_,D));
+
+<span class="cmt">// 预取前 Stages 个 K 块 (Pipeline Stages: Decode=1, Prefill=2)</span>
+<span class="kw">for</span> (K = <span class="num">0</span>; K &lt; Stages; K++) {
+  <span class="kw">if</span> (K &lt; kblocks_cache)
+    <span class="fn">prefetch</span>(prefetch_k_cache, pKgK_cache(...));  <span class="cmt">// 先 Cache，再新 KV</span>
+  <span class="kw">else</span>
+    <span class="fn">prefetch</span>(prefetch_k, pKgK(..., K - kblocks_cache, ...));
+}
+
+<span class="cmt">// 初始化累加器为零</span>
+<span class="fn">clear</span>(tArA);
+<span class="fn">fill</span>(tA_max, -∞);
+<span class="fn">clear</span>(tA_sum);</pre>
+  </div>
+  </div>
+
+  <!-- Mainloop body -->
+  <div class="section level-3 open" style="margin-top:0.3rem;">
+  <div class="section-header" onclick="toggle(this.parentElement)">
+    <span class="arrow">▶</span>
+    <span class="step-num">1</span>
+    <span class="title">循环体 — 对每个 K 块重复</span>
+  </div>
+  <div class="section-body">
+
+    <div class="section level-4 open" style="margin-top:0.3rem;">
+    <div class="section-header" onclick="toggle(this.parentElement)">
+      <span class="arrow">▶</span>
+      <span class="step-num">1a</span>
+      <span class="title">Split Barrier + 加载当前 K/V 块到寄存器</span>
+    </div>
+    <div class="section-body">
+      <pre><span class="cmt">// Split Barrier: 同步 Work-Group 内所有线程，但不阻塞 Subgroup</span>
+<span class="fn">barrier_arrive</span>(ScopeWorkgroup);
+
+<span class="cmt">// 从 Global Memory 加载 K、V 到寄存器 (利用 2D Block Load)</span>
+<span class="fn">copy</span>(copy_k, tKgK(...), tKrK);     <span class="cmt">// K 块: Global → Register</span>
+<span class="fn">copy</span>(copy_v, tVgV(...), tVrV);     <span class="cmt">// V 块: Global → Register</span></pre>
+    </div>
+    </div>
+
+    <div class="section level-4 open" style="margin-top:0.3rem;">
+    <div class="section-header" onclick="toggle(this.parentElement)">
+      <span class="arrow">▶</span>
+      <span class="step-num">1b</span>
+      <span class="title">Q × K^T → S (第一个 GEMM)</span>
+    </div>
+    <div class="section-body">
+      <pre><span class="cmt">// Subgroup 级别的矩阵乘法 (使用 Intel Xe DPAS 指令)</span>
+<span class="fn">gemm</span>(mma_qk,
+     tSrQ,                                   <span class="cmt">// 操作数 A: Q tile 的寄存器片段</span>
+     tSrK,                                   <span class="cmt">// 操作数 B: K tile 的寄存器片段</span>
+     tSrS                                    <span class="cmt">// 累加器 C: S = Q × K^T</span>
+);
+
+<span class="cmt">// 乘以 softmax_scale = 1/√d (通过 log2(e) 预处理)</span>
+<span class="fn">transform</span>(tSrS, scale);                    <span class="cmt">// S *= scale * log2(e)</span></pre>
+    </div>
+    </div>
+
+    <div class="section level-4 open" style="margin-top:0.3rem;">
+    <div class="section-header" onclick="toggle(this.parentElement)">
+      <span class="arrow">▶</span>
+      <span class="step-num">1c</span>
+      <span class="title">Causal Mask (可选) — 遮罩未来位置</span>
+    </div>
+    <div class="section-body">
+      <pre><span class="cmt">// 如果启用了 Causal Attention:</span>
+<span class="cmt">// 对于 Q 位置 i，只能 attend 到 K 位置 j ≤ i</span>
+<span class="cmt">// (j > i) 的位置用 mask_val 替代（通常是 -∞）</span>
+<span class="kw">if constexpr</span> (CausalMask) {
+  <span class="cmt">// 对 S 矩阵的相应位置施加因果遮罩</span>
+  <span class="fn">transform</span>(tSrS, mask_val);              <span class="cmt">// S[i,j] = -∞ 当 j > i</span>
+}</pre>
+    </div>
+    </div>
+
+    <div class="section level-4 open" style="margin-top:0.3rem;">
+    <div class="section-header" onclick="toggle(this.parentElement)">
+      <span class="arrow">▶</span>
+      <span class="step-num">1d</span>
+      <span class="title">Online Softmax — 在线更新 + 重新缩放</span>
+    </div>
+    <div class="section-body">
+      <pre><span class="cmt">// 这是 Flash Attention 的核心创新 —— Online Softmax</span>
+<span class="cmt">// 不需要等所有 K 块算完再 softmax，而是逐步更新</span>
+
+<span class="cmt">// Step 1: 沿 K 维度找当前块的最大值 (max per row)</span>
+<span class="kw">auto</span> S_max_cur = <span class="fn">reduce_row_wise_max</span>(tSrS);
+
+<span class="cmt">// Step 2: 全局 max = max(历史 max, 当前 max)</span>
+<span class="kw">auto</span> S_max_new = <span class="fn">max</span>(tA_max, S_max_cur);
+
+<span class="cmt">// Step 3: 用旧 max 缩放历史累加结果</span>
+<span class="kw">auto</span> rescale_old = <span class="fn">exp2</span>(tA_max - S_max_new);     <span class="cmt">// 缩小旧值</span>
+tArA   *= <span class="fn">broadcast</span>(rescale_old);                <span class="cmt">// O *= rescale</span>
+tA_sum *= rescale_old;                           <span class="cmt">// sum *= rescale</span>
+
+<span class="cmt">// Step 4: 用新 max 缩放当前 P = softmax(S_cur)</span>
+<span class="kw">auto</span> rescale_new = <span class="fn">exp2</span>(S_max_cur - S_max_new);   <span class="cmt">// 放大当前值</span>
+<span class="kw">auto</span> P_cur = <span class="fn">exp2</span>(tSrS - <span class="fn">broadcast</span>(S_max_cur))     <span class="cmt">// P = softmax(S_cur)</span>
+           * <span class="fn">broadcast</span>(rescale_new);
+
+<span class="cmt">// Step 5: 更新累加器</span>
+tA_max = S_max_new;                             <span class="cmt">// 更新全局 max</span>
+tA_sum += <span class="fn">reduce_row_wise_sum</span>(P_cur);            <span class="cmt">// 累加 exp sum</span>
+
+<span class="cmt">// Step 6: 计算当前块对 O 的贡献: O += P_cur × V</span>
+<span class="fn">gemm</span>(mma_pv,
+     tArP,                                       <span class="cmt">// 操作数 A: P = softmax(S) 的寄存器片段</span>
+     tArV,                                       <span class="cmt">// 操作数 B: V 的寄存器片段</span>
+     tArA                                        <span class="cmt">// 累加器 C: O += P × V</span>
+);</pre>
+    </div>
+    </div>
+
+    <div class="section level-4 open" style="margin-top:0.3rem;">
+    <div class="section-header" onclick="toggle(this.parentElement)">
+      <span class="arrow">▶</span>
+      <span class="step-num">1e</span>
+      <span class="title">预取下一个 K 块 (软件流水线)</span>
+    </div>
+    <div class="section-body">
+      <pre><span class="cmt">// 在当前 K 块计算的同时，提前加载下一个 K 块</span>
+<span class="cmt">// 这隐藏了 Global Memory 的访问延迟</span>
+<span class="kw">if</span> (next_K &lt; kblocks) {
+  <span class="fn">prefetch</span>(prefetch_k, pKgK(_,_,_,next_K,...));
+  <span class="fn">prefetch</span>(prefetch_v, pVgV(_,_,_,next_K,...));
+}</pre>
+    </div>
+    </div>
+
+  </div>
+  </div>
+
+  <!-- Algorithm summary -->
+  <div class="summary-box" style="margin-top:0.8rem;">
+    <strong>Online Softmax 原理：</strong><br>
+    普通 Softmax 需要看到所有元素才能计算分母，所以必须一次处理整个序列。
+    Flash Attention 的 Online Softmax 通过<strong>逐步重新缩放</strong>解决了这个问题：
+    每当发现更大的 max 值时，就用 <code>exp(old_max - new_max)</code> 把之前的累加结果缩小，
+    这样用<strong>单次遍历</strong>就能得到正确的注意力输出，避免了把整个 S 矩阵写回全局内存。
+  </div>
+
+</div>
+</div>
+
+<div class="flow-arrow">▼</div>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- LEVEL 7: Epilogue 内部 -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<div class="section level-2 open" id="sec-epilogue-detail">
+<div class="section-header" onclick="toggle(this.parentElement)">
+  <span class="arrow">▶</span>
+  <span class="badge kernel">Level 7</span>
+  <span class="title">Epilogue 内部 — Softmax 归一化 + 写回</span>
+</div>
+<div class="section-body">
+
+  <div class="desc">
+    <strong>关键文件：</strong><span class="filepath file-hpp">applications/flash_attention_v2/collective/xe_fmha_fwd_epilogue.hpp</span>
+  </div>
+
+  <div class="section level-3 open">
+  <div class="section-header" onclick="toggle(this.parentElement)">
+    <span class="arrow">▶</span>
+    <span class="step-num">1</span>
+    <span class="title">跨 K 块 Reduce (仅在 ReduceK > 1 时需要)</span>
+  </div>
+  <div class="section-body">
+    <pre><span class="cmt">// 如果有多个 K 块分布在不同的 Subgroup 中：</span>
+<span class="cmt">// 1. 各 Subgroup 将 O 累加器、max、sum 写入 SLM</span>
+<span class="fn">copy_block_r2s</span>(tA_max, sA_max(_,_,k_blk,a_tile));
+<span class="fn">copy_block_r2s</span>(tA_sum, sA_sum(_,_,k_blk,a_tile));
+<span class="fn">copy_block_r2s</span>(tArA,   sA(_,_,_,k_blk,a_tile), sA_coords);
+
+<span class="cmt">// 2. Barrier 等待所有 Subgroup 写完</span>
+<span class="fn">barrier_wait</span>(ScopeWorkgroup);
+
+<span class="cmt">// 3. 活跃的 Subgroup 从 SLM 读取所有分区数据</span>
+<span class="cmt">//    重新缩放以对齐 max，然后 Reduce (加和)</span>
+<span class="kw">for</span> (kr...) {
+  <span class="fn">copy_block_s2r</span>(sA(_,_,k_blk,kr,a_tile), ..., rA_read);
+  rA += rA_read * <span class="fn">broadcast</span>(rescale[kr]);
+  rA_sum += rA_sum_read * rescale[kr];
+}</pre>
+  </div>
+  </div>
+
+  <div class="section level-3 open" style="margin-top:0.3rem;">
+  <div class="section-header" onclick="toggle(this.parentElement)">
+    <span class="arrow">▶</span>
+    <span class="step-num">2</span>
+    <span class="title">最终 Softmax 归一化</span>
+  </div>
+  <div class="section-body">
+    <pre><span class="cmt">// 计算倒数: 1 / sum</span>
+<span class="kw">for</span> (...)
+  rA_sum(i) = <span class="fn">ElementA</span>(<span class="num">1</span>) / rA_sum(i);
+
+<span class="cmt">// O = O / sum  (完成 softmax 归一化)</span>
+<span class="kw">for</span> (...)
+  rA(i) *= <span class="fn">broadcast</span>&lt;<span class="num">0</span>&gt;(rA_sum, rA, i);</pre>
+  </div>
+  </div>
+
+  <div class="section level-3 open" style="margin-top:0.3rem;">
+  <div class="section-header" onclick="toggle(this.parentElement)">
+    <span class="arrow">▶</span>
+    <span class="step-num">3</span>
+    <span class="title">写回 Global Memory (Output Tile)</span>
+  </div>
+  <div class="section-body">
+    <pre><span class="cmt">// 将最终的 O 片段从寄存器写回 Global Memory</span>
+<span class="fn">reorder</span>(rA, tOrO);                        <span class="cmt">// 将寄存器片段重排为输出布局</span>
+<span class="fn">copy</span>(copy_o, tOrO, tOgO);                 <span class="cmt">// 2D Block Store: Register → Global</span></pre>
+  </div>
+  </div>
+
+</div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<!-- Architecture Summary -->
+<!-- ══════════════════════════════════════════════════════════════════ -->
+<div class="flow-arrow">▼</div>
+
+<div class="section level-0 open" id="sec-arch-summary">
+<div class="section-header" onclick="toggle(this.parentElement)">
+  <span class="arrow">▶</span>
+  <span class="badge build">Summary</span>
+  <span class="title">架构总览 — 完整数据流</span>
+</div>
+<div class="section-body">
+
+  <div class="desc">一图看懂从编译到运行的完整链路：</div>
+
+  <pre style="line-height:1.8; font-size:0.82rem;">
+┌─────────────────────────────────────────────────────────────────────────┐
+│  <strong>编译时</strong> (CMake + C++ Template)                                │
+│                                                                         │
+│  CMakeLists.txt                                                         │
+│    └─▶ 双重循环 (HEAD_DIM × INPUT_TYPE)                                 │
+│         └─▶ 同一个 06_xe_fmha_fwd.cpp 被编译 36 次                      │
+│              └─▶ 每次用不同的 -DHEAD_DIM=128 -DPREFILL -DIS_BFLOAT16    │
+│                   └─▶ 产生不同的二进制:                                  │
+│                       06_xe_fmha_fwd_prefill_bfloat16_t_hdim128          │
+│                       06_xe_fmha_fwd_decode_bfloat16_t_hdim128           │
+│                       ...                                               │
+└─────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  <strong>运行时</strong> (CPU Host)                                           │
+│                                                                         │
+│  main()                                                                 │
+│    ├─ ① Options::parse(argc, argv)        ← 解析命令行参数              │
+│    ├─ ② 根据 #ifdef PREFILL/DECODE 选择 Tile Shape                      │
+│    ├─ ③ 根据 #ifdef IS_BFLOAT16/... 选择数据类型                       │
+│    └─ ④ FMHAConfig&lt;...&gt;::run(options)                                 │
+│         ├─ 构建 TiledMMAQK, TiledMMAPV (MMA 操作单元)                   │
+│         ├─ 组装 CollectiveMainloop + CollectiveEpilogue                 │
+│         ├─ 组装 XeFMHAFwdKernel                                         │
+│         ├─ 初始化 Q, K, V 数据 (随机)                                   │
+│         └─ 启动 GPU 内核 ──────────────────────────────┐                │
+└────────────────────────────────────────────────────────│───────────────┘
+                                                         │
+                                                         ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  <strong>运行时</strong> (GPU Device)                                          │
+│                                                                         │
+│  XeFMHAFwdKernel::operator()   ← 每个 Work-Group 并行执行               │
+│    ├─ Tile Scheduler 决定当前 WG 计算哪个 (Q_tile, V_tile, head, batch) │
+│    ├─ 构造 Q, K, V, O 的 2D Tensor View                                 │
+│    │                                                                    │
+│    ├─ Mainloop ───────────────────────────────────────────────────┐     │
+│    │  for each K_block:                                            │     │
+│    │    ├─ ① Load K_block, V_block 到寄存器                       │     │
+│    │    ├─ ② S = Q × K^T        (DPAS MMA 指令)                  │     │
+│    │    ├─ ③ S *= scale         (softmax_scale = 1/√d_k)         │     │
+│    │    ├─ ④ Causal Mask        (如果启用: S[i,j>i] = -∞)        │     │
+│    │    ├─ ⑤ Online Softmax:                                      │     │
+│    │    │     max_new = max(old_max, cur_max)                      │     │
+│    │    │     O *= exp2(old_max - max_new)  ← 重新缩放旧结果       │     │
+│    │    │     P = exp2(S - max_new)                                │     │
+│    │    │     sum += row_sum(P)                                     │     │
+│    │    │     O += P × V           (DPAS MMA 指令)                │     │
+│    │    └─ ⑥ Prefetch next K_block (软件流水线)                   │     │
+│    └──────────────────────────────────────────────────────────────┘     │
+│    │                                                                    │
+│    ├─ Group Barrier (如果 Mainloop/Epilogue 共用 SLM)                   │
+│    │                                                                    │
+│    └─ Epilogue ───────────────────────────────────────────────────┐     │
+│         ├─ ① Reduce 跨 K 块的结果 (SLM gather + rescale)          │     │
+│         ├─ ② O = O / sum            (完成 Softmax 归一化)         │     │
+│         └─ ③ 写回 Global Memory O     (2D Block Store)            │     │
+└─────────────────────────────────────────────────────────────────────────┘
+  </pre>
+
+  <div class="info-grid" style="margin-top:0.8rem;">
+    <div class="info-item">
+      <strong>Prefill vs Decode</strong>
+      Prefill: Q 序列长度 > 1 (训练/多token) → Q tile 256 行<br>
+      Decode:  Q 序列长度 = 1 (推理/单token) → Q tile 1 行 + KV_tile 512
+    </div>
+    <div class="info-item">
+      <strong>Pipeline Stages</strong>
+      Prefill: Stages = 2 (双缓冲: 计算当前块 + 预取下一块)<br>
+      Decode:  Stages = 1 (单缓冲: 内存延迟被多 WG 并行掩盖)
+    </div>
+    <div class="info-item">
+      <strong>两种 Kernel</strong>
+      XeFMHAFwdKernel: 基础版, 1 WG per tile<br>
+      XeFMHAFwdDynamicSplitKernel: Split-K 版, 多 WG 协作 + Global Memory Reduce
+    </div>
+    <div class="info-item">
+      <strong>内存层级</strong>
+      Global Memory (HBM) → 2D Block Load → Register Fragments<br>
+      SLM (Shared Local Memory) 仅在 ReduceK > 1 的 Epilogue 中使用
+    </div>
+  </div>
+
+</div>
+</div>
+
+</div><!-- /flow-tree -->
+
+<script>
+function toggle(el) {
+  el.classList.toggle('open');
+}
+
+function expandAll() {
+  document.querySelectorAll('.section').forEach(s => s.classList.add('open'));
+}
+function collapseAll() {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('open'));
+}
+function expandToLevel(maxLevel) {
+  document.querySelectorAll('.section').forEach(s => {
+    for (let i = 0; i <= maxLevel; i++) {
+      if (s.classList.contains('level-' + i)) {
+        s.classList.add('open');
+        return;
+      }
+    }
+  });
+}
+
+function switchMode(group, step) {
+  document.querySelectorAll('#config-tabs .mode-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('[id^="config-"]').forEach(c => c.classList.remove('active'));
+  document.querySelector('#config-' + step).classList.add('active');
+  event.target.classList.add('active');
+}
+</script>
+
+</body>
+</html>

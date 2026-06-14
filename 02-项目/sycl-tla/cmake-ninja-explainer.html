@@ -1,2273 +1,576 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>sycl-tla CMake -> Ninja 解释器</title>
-  <style>
-    :root {
-      color-scheme: light;
-      --bg: #f7f8fb;
-      --surface: #ffffff;
-      --surface-2: #eef3f2;
-      --ink: #20242c;
-      --muted: #68707d;
-      --line: #d7dde5;
-      --line-strong: #aab4c0;
-      --teal: #087f8c;
-      --teal-soft: #d9f0f2;
-      --amber: #a45f00;
-      --amber-soft: #fff1d6;
-      --green: #3f7d20;
-      --green-soft: #e5f2de;
-      --red: #b42318;
-      --red-soft: #ffe4df;
-      --violet: #5d4a8c;
-      --violet-soft: #ebe6f7;
-      --code-bg: #111827;
-      --code-ink: #e8edf5;
-      --shadow: 0 10px 30px rgba(31, 41, 55, 0.08);
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: 16px;
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--ink);
-    }
-
-    button,
-    select,
-    textarea,
-    input {
-      font: inherit;
-    }
-
-    button {
-      border: 1px solid var(--line);
-      background: var(--surface);
-      color: var(--ink);
-      min-height: 36px;
-      border-radius: 8px;
-      padding: 7px 10px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      white-space: nowrap;
-    }
-
-    button:hover {
-      border-color: var(--teal);
-      color: var(--teal);
-    }
-
-    button.primary {
-      background: var(--teal);
-      color: #fff;
-      border-color: var(--teal);
-    }
-
-    button.primary:hover {
-      background: #076c77;
-      color: #fff;
-    }
-
-    button.ghost {
-      background: transparent;
-    }
-
-    button.tab {
-      border-color: transparent;
-      background: transparent;
-      color: var(--muted);
-      min-height: 34px;
-      padding: 7px 9px;
-    }
-
-    button.tab[aria-selected="true"] {
-      background: var(--surface);
-      border-color: var(--line);
-      color: var(--ink);
-      box-shadow: 0 1px 0 rgba(31, 41, 55, 0.05);
-    }
-
-    .icon {
-      width: 18px;
-      height: 18px;
-      border-radius: 5px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-      font-size: 12px;
-      line-height: 1;
-      background: rgba(8, 127, 140, 0.12);
-      color: var(--teal);
-      flex: none;
-    }
-
-    .page-shell {
-      min-height: 100vh;
-      display: grid;
-      grid-template-rows: auto 1fr;
-    }
-
-    .topbar {
-      border-bottom: 1px solid var(--line);
-      background: rgba(255, 255, 255, 0.93);
-      backdrop-filter: blur(12px);
-      position: sticky;
-      top: 0;
-      z-index: 10;
-    }
-
-    .topbar-inner {
-      max-width: 1480px;
-      margin: 0 auto;
-      padding: 12px 20px;
-      display: grid;
-      grid-template-columns: minmax(240px, 1fr) auto;
-      gap: 16px;
-      align-items: center;
-    }
-
-    .brand {
-      min-width: 0;
-    }
-
-    .brand h1 {
-      margin: 0;
-      font-size: clamp(20px, 3vw, 30px);
-      line-height: 1.15;
-      letter-spacing: 0;
-    }
-
-    .brand p {
-      margin: 4px 0 0;
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.45;
-    }
-
-    .status-strip {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-    }
-
-    .pill {
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      padding: 5px 9px;
-      background: var(--surface);
-      color: var(--muted);
-      font-size: 12px;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      white-space: nowrap;
-    }
-
-    .pill.good {
-      background: var(--green-soft);
-      border-color: #bdd8ad;
-      color: var(--green);
-    }
-
-    .pill.warn {
-      background: var(--amber-soft);
-      border-color: #f0cc88;
-      color: var(--amber);
-    }
-
-    .pill.bad {
-      background: var(--red-soft);
-      border-color: #f2b2a9;
-      color: var(--red);
-    }
-
-    main {
-      max-width: 1480px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 18px 20px 30px;
-    }
-
-    .workspace {
-      display: grid;
-      grid-template-columns: minmax(330px, 420px) minmax(0, 1fr);
-      gap: 18px;
-      align-items: start;
-    }
-
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      box-shadow: var(--shadow);
-      overflow: clip;
-      min-width: 0;
-    }
-
-    .panel-header {
-      padding: 14px 16px;
-      border-bottom: 1px solid var(--line);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      min-height: 56px;
-      min-width: 0;
-    }
-
-    .panel-title {
-      margin: 0;
-      font-size: 16px;
-      line-height: 1.3;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-
-    .panel-body {
-      padding: 16px;
-      min-width: 0;
-    }
-
-    .command-panel {
-      position: sticky;
-      top: 89px;
-    }
-
-    .field {
-      display: grid;
-      gap: 7px;
-      margin-bottom: 14px;
-    }
-
-    .field label {
-      font-weight: 650;
-      font-size: 13px;
-      color: #343b46;
-    }
-
-    textarea,
-    select,
-    input[type="text"] {
-      width: 100%;
-      border: 1px solid var(--line-strong);
-      border-radius: 8px;
-      background: #fbfcfe;
-      color: var(--ink);
-      padding: 10px;
-      line-height: 1.45;
-      min-width: 0;
-    }
-
-    textarea {
-      min-height: 98px;
-      resize: vertical;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-      font-size: 13px;
-    }
-
-    textarea:focus,
-    select:focus,
-    input[type="text"]:focus {
-      outline: 2px solid rgba(8, 127, 140, 0.25);
-      border-color: var(--teal);
-    }
-
-    select {
-      min-height: 40px;
-      appearance: auto;
-    }
-
-    .button-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }
-
-    .preset-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-      margin-top: 12px;
-    }
-
-    .preset-grid button {
-      justify-content: flex-start;
-      min-width: 0;
-    }
-
-    .preset-grid span:last-child {
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .parsed-list {
-      display: grid;
-      gap: 8px;
-      margin-top: 14px;
-    }
-
-    .kv {
-      display: grid;
-      grid-template-columns: 132px minmax(0, 1fr);
-      gap: 8px;
-      align-items: start;
-      font-size: 13px;
-      min-width: 0;
-    }
-
-    .kv .key {
-      color: var(--muted);
-    }
-
-    .kv .value {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-      overflow-wrap: anywhere;
-    }
-
-    .tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 8px;
-      background: #eef1f5;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      margin-bottom: 14px;
-    }
-
-    .view {
-      display: none;
-    }
-
-    .view.active {
-      display: grid;
-      gap: 14px;
-      min-width: 0;
-    }
-
-    .metric-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
-    }
-
-    .metric {
-      border: 1px solid var(--line);
-      background: var(--surface);
-      border-radius: 8px;
-      padding: 12px;
-      min-height: 86px;
-      display: grid;
-      align-content: start;
-      gap: 8px;
-    }
-
-    .metric strong {
-      font-size: 22px;
-      line-height: 1;
-      overflow-wrap: anywhere;
-    }
-
-    .metric span {
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.35;
-    }
-
-    .flow {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(130px, 1fr));
-      gap: 10px;
-    }
-
-    .flow-step {
-      border: 1px solid var(--line);
-      border-left: 4px solid var(--teal);
-      border-radius: 8px;
-      background: var(--surface);
-      min-height: 118px;
-      padding: 11px;
-      display: grid;
-      align-content: start;
-      gap: 7px;
-    }
-
-    .flow-step.warning {
-      border-left-color: var(--amber);
-    }
-
-    .flow-step.error {
-      border-left-color: var(--red);
-    }
-
-    .flow-step.dim {
-      opacity: 0.72;
-    }
-
-    .flow-step .step-no {
-      font-size: 12px;
-      color: var(--muted);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-    }
-
-    .flow-step h3 {
-      margin: 0;
-      font-size: 15px;
-      line-height: 1.3;
-    }
-
-    .flow-step p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.45;
-    }
-
-    .split {
-      display: grid;
-      grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
-      gap: 14px;
-      align-items: start;
-    }
-
-    .stack {
-      display: grid;
-      gap: 12px;
-    }
-
-    .callout {
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: var(--surface);
-      padding: 13px;
-      display: grid;
-      gap: 9px;
-    }
-
-    .callout h3 {
-      margin: 0;
-      font-size: 15px;
-      line-height: 1.3;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .callout p {
-      margin: 0;
-      color: var(--muted);
-      line-height: 1.55;
-      font-size: 14px;
-    }
-
-    .callout.teal {
-      background: var(--teal-soft);
-      border-color: #a8dce1;
-    }
-
-    .callout.amber {
-      background: var(--amber-soft);
-      border-color: #f0cc88;
-    }
-
-    .callout.green {
-      background: var(--green-soft);
-      border-color: #bdd8ad;
-    }
-
-    .callout.violet {
-      background: var(--violet-soft);
-      border-color: #c9bee8;
-    }
-
-    .callout.red {
-      background: var(--red-soft);
-      border-color: #f2b2a9;
-    }
-
-    .timeline {
-      display: grid;
-      gap: 8px;
-    }
-
-    .timeline-item {
-      display: grid;
-      grid-template-columns: 38px minmax(0, 1fr);
-      gap: 10px;
-      padding: 10px;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: var(--surface);
-    }
-
-    .timeline-index {
-      width: 32px;
-      height: 32px;
-      border-radius: 8px;
-      background: #e9eef4;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-      color: #344052;
-      flex: none;
-    }
-
-    .timeline-item.active .timeline-index {
-      background: var(--teal);
-      color: #fff;
-    }
-
-    .timeline-copy {
-      min-width: 0;
-    }
-
-    .timeline-copy h3 {
-      margin: 0 0 4px;
-      font-size: 14px;
-      line-height: 1.3;
-    }
-
-    .timeline-copy p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.45;
-    }
-
-    .line-ref {
-      display: inline-flex;
-      color: var(--teal);
-      text-decoration: none;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-      font-size: 12px;
-      margin-left: 5px;
-      white-space: nowrap;
-    }
-
-    .line-ref:hover {
-      text-decoration: underline;
-    }
-
-    pre {
-      margin: 0;
-      max-width: 100%;
-      overflow: auto;
-      background: var(--code-bg);
-      color: var(--code-ink);
-      border-radius: 8px;
-      padding: 12px;
-      font-size: 12.5px;
-      line-height: 1.55;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
-
-    code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-    }
-
-    .code-light {
-      background: #f2f5f8;
-      color: #222936;
-      border: 1px solid var(--line);
-    }
-
-    .chip-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
-      min-width: 0;
-    }
-
-    .chip {
-      border: 1px solid var(--line);
-      background: #f8fafc;
-      border-radius: 999px;
-      padding: 5px 8px;
-      font-size: 12px;
-      color: #3a4350;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-      overflow-wrap: anywhere;
-    }
-
-    .chip.on {
-      border-color: #a8dce1;
-      background: var(--teal-soft);
-      color: #075e67;
-    }
-
-    .chip.off {
-      border-color: #e1c9c5;
-      background: #fff4f1;
-      color: #8f2f27;
-    }
-
-    .table-wrap {
-      overflow: auto;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: var(--surface);
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 720px;
-    }
-
-    th,
-    td {
-      text-align: left;
-      vertical-align: top;
-      border-bottom: 1px solid var(--line);
-      padding: 10px;
-      font-size: 13px;
-      line-height: 1.45;
-    }
-
-    th {
-      background: #f0f3f7;
-      color: #384252;
-      position: sticky;
-      top: 0;
-      z-index: 1;
-    }
-
-    tr:last-child td {
-      border-bottom: 0;
-    }
-
-    .target-map {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-    }
-
-    .target-card {
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 11px;
-      background: var(--surface);
-      display: grid;
-      gap: 8px;
-      min-height: 116px;
-    }
-
-    .target-card h3 {
-      margin: 0;
-      font-size: 14px;
-      line-height: 1.25;
-      overflow-wrap: anywhere;
-    }
-
-    .target-card p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.45;
-    }
-
-    .target-card button {
-      justify-self: start;
-      min-height: 32px;
-      padding: 5px 8px;
-      font-size: 12px;
-    }
-
-    .program-card {
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: var(--surface);
-      padding: 13px;
-      display: grid;
-      gap: 10px;
-      min-width: 0;
-    }
-
-    .program-card h3 {
-      margin: 0;
-      font-size: 16px;
-      line-height: 1.3;
-      overflow-wrap: anywhere;
-    }
-
-    .program-card p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.5;
-    }
-
-    .program-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-    }
-
-    .program-grid .kv {
-      grid-template-columns: 118px minmax(0, 1fr);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 9px;
-      background: #f8fafc;
-    }
-
-    .dag {
-      display: grid;
-      gap: 8px;
-    }
-
-    .dag-row {
-      display: grid;
-      grid-template-columns: minmax(120px, 180px) 28px minmax(0, 1fr);
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-    }
-
-    .dag-node {
-      border: 1px solid var(--line);
-      background: var(--surface);
-      border-radius: 8px;
-      padding: 8px 9px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-      overflow-wrap: anywhere;
-    }
-
-    .dag-arrow {
-      color: var(--muted);
-      text-align: center;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-    }
-
-    .small-note {
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.45;
-    }
-
-    .footer-note {
-      margin-top: 18px;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.5;
-    }
-
-    @media (max-width: 1180px) {
-      .workspace,
-      .split {
-        grid-template-columns: 1fr;
-      }
-
-      .command-panel {
-        position: static;
-      }
-
-      .flow {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
-
-      .metric-grid,
-      .target-map {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
-
-    @media (max-width: 700px) {
-      .topbar-inner {
-        grid-template-columns: 1fr;
-      }
-
-      .status-strip {
-        justify-content: flex-start;
-      }
-
-      main {
-        padding: 12px;
-        overflow-x: hidden;
-      }
-
-      .panel-header {
-        display: grid;
-        grid-template-columns: 1fr;
-        justify-items: start;
-        align-items: flex-start;
-      }
-
-      .panel-header > button {
-        justify-self: start;
-        min-height: 34px;
-      }
-
-      .flow,
-      .metric-grid,
-      .target-map,
-      .program-grid,
-      .preset-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .dag-row,
-      .kv {
-        grid-template-columns: 1fr;
-      }
-
-      .dag-arrow {
-        text-align: left;
-      }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sycl-tla CMake → Ninja 解释器</title>
+<style>
+:root {
+  --bg:#f7f8fb; --surface:#fff; --surf2:#eef3f2; --ink:#20242c; --muted:#68707d;
+  --line:#d7dde5; --teal:#087f8c; --teals:#d9f0f2; --amber:#a45f00; --ambers:#fff1d6;
+  --green:#3f7d20; --greens:#e5f2de; --red:#b42318; --reds:#ffe4df; --violet:#5d4a8c; --violets:#ebe6f7;
+  --code-bg:#111827; --code-ink:#e8edf5;
+  font:16px Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{margin:0;background:var(--bg);color:var(--ink)}
+button,select,input,textarea{font:inherit}
+button{border:1px solid var(--line);background:var(--surface);color:var(--ink);min-height:36px;border-radius:8px;padding:7px 10px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+button:hover{border-color:var(--teal);color:var(--teal)}
+button.primary{background:var(--teal);color:#fff;border-color:var(--teal)}
+button.ghost{background:transparent}
+button.tab{border-color:transparent;background:transparent;color:var(--muted);min-height:34px;padding:7px 9px}
+button.tab[aria-selected=true]{background:var(--surface);border-color:var(--line);color:var(--ink);box-shadow:0 1px 0 rgba(31,41,55,.05)}
+
+/* layout */
+.page-shell{min-height:100vh;display:grid;grid-template-rows:auto 1fr}
+.topbar{border-bottom:1px solid var(--line);background:rgba(255,255,255,.93);backdrop-filter:blur(12px);position:sticky;top:0;z-index:10}
+.topbar-inner{max-width:1480px;margin:0 auto;padding:12px 20px;display:grid;grid-template-columns:minmax(240px,1fr) auto;gap:16px;align-items:center}
+.brand h1{margin:0;font-size:clamp(20px,3vw,30px);line-height:1.15}
+.brand p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.status-strip{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+
+main{max-width:1480px;margin:0 auto;padding:18px 20px 30px}
+.workspace{display:grid;grid-template-columns:minmax(330px,420px) minmax(0,1fr);gap:18px;align-items:start}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 30px rgba(31,41,55,.08);overflow:clip;min-width:0}
+.panel-header{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
+.panel-title{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
+.panel-body{padding:16px;min-width:0}
+.command-panel{position:sticky;top:89px}
+
+/* form */
+.field{display:grid;gap:7px;margin-bottom:14px}
+.field label{font-weight:650;font-size:13px;color:#343b46}
+textarea,select,input[type=text]{width:100%;border:1px solid #aab4c0;border-radius:8px;background:#fbfcfe;color:var(--ink);padding:10px;line-height:1.45}
+textarea{min-height:98px;resize:vertical;font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+textarea:focus,select:focus,input[type=text]:focus{outline:2px solid rgba(8,127,140,.25);border-color:var(--teal)}
+select{min-height:40px;appearance:auto}
+.button-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* chips & pills */
+.pill{border:1px solid var(--line);border-radius:999px;padding:5px 9px;background:var(--surface);color:var(--muted);font-size:12px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pill.good{background:var(--greens);border-color:#bdd8ad;color:var(--green)}
+.pill.warn{background:var(--ambers);border-color:#f0cc88;color:var(--amber)}
+.pill.bad{background:var(--reds);border-color:#f2b2a9;color:var(--red)}
+.chip{border:1px solid var(--line);background:#f8fafc;border-radius:999px;padding:5px 8px;font-size:12px;color:#3a4350;font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.chip.on{border-color:#a8dce1;background:var(--teals);color:#075e67}
+.chip.off{border-color:#e1c9c5;background:#fff4f1;color:#8f2f27}
+.chip-list{display:flex;flex-wrap:wrap;gap:7px}
+
+.icon{width:18px;height:18px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:rgba(8,127,140,.12);color:var(--teal);flex:none}
+
+/* cards & callouts */
+.callout{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:13px;display:grid;gap:9px}
+.callout h3{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}
+.callout p{margin:0;color:var(--muted);line-height:1.55;font-size:14px}
+.callout.teal{background:var(--teals);border-color:#a8dce1}
+.callout.amber{background:var(--ambers);border-color:#f0cc88}
+.callout.green{background:var(--greens);border-color:#bdd8ad}
+.callout.violet{background:var(--violets);border-color:#c9bee8}
+.callout.red{background:var(--reds);border-color:#f2b2a9}
+
+/* tabs & views */
+.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#eef1f5;border:1px solid var(--line);border-radius:8px;margin-bottom:14px}
+.view{display:none}
+.view.active{display:grid;gap:14px;min-width:0}
+
+/* metrics & flow */
+.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.metric{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:12px;min-height:86px;display:grid;align-content:start;gap:8px}
+.metric strong{font-size:22px;line-height:1;overflow-wrap:anywhere}
+.metric span{color:var(--muted);font-size:13px}
+
+.flow{display:grid;grid-template-columns:repeat(6,minmax(130px,1fr));gap:10px}
+.flow-step{border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:8px;background:var(--surface);padding:11px;display:grid;align-content:start;gap:7px}
+.flow-step.warning{border-left-color:var(--amber)}
+.flow-step.error{border-left-color:var(--red)}
+.flow-step .step-no{font-size:12px;color:var(--muted);font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.flow-step h3{margin:0;font-size:15px}
+.flow-step p{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
+
+/* split layout */
+.split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);gap:14px;align-items:start}
+.stack{display:grid;gap:12px}
+
+/* timeline */
+.timeline{display:grid;gap:8px}
+.timeline-item{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.timeline-index{width:32px;height:32px;border-radius:8px;background:#e9eef4;display:flex;align-items:center;justify-content:center;font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#344052;flex:none}
+.timeline-item.active .timeline-index{background:var(--teal);color:#fff}
+.timeline-copy h3{margin:0 0 4px;font-size:14px}
+.timeline-copy p{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
+.line-ref{color:var(--teal);text-decoration:none;font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin-left:5px;white-space:nowrap}
+.line-ref:hover{text-decoration:underline}
+
+/* DAG */
+.dag{display:grid;gap:8px}
+.dag-row{display:grid;grid-template-columns:minmax(120px,180px) 28px minmax(0,1fr);align-items:center;gap:8px;font-size:13px}
+.dag-node{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 9px;font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.dag-arrow{color:var(--muted);text-align:center;font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+/* target cards */
+.target-map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.target-card{border:1px solid var(--line);border-radius:8px;padding:11px;background:var(--surface);display:grid;gap:8px;min-height:116px}
+.target-card h3{margin:0;font-size:14px;overflow-wrap:anywhere}
+.target-card p{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
+.target-card button{justify-self:start;min-height:32px;padding:5px 8px;font-size:12px}
+
+/* program card */
+.program-card{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:13px;display:grid;gap:10px}
+.program-card h3{margin:0;font-size:16px;overflow-wrap:anywhere}
+.program-card p{margin:0;color:var(--muted);font-size:14px;line-height:1.5}
+.program-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.program-grid .kv{grid-template-columns:118px minmax(0,1fr);border:1px solid var(--line);border-radius:8px;padding:9px;background:#f8fafc}
+
+/* key-value */
+.kv,.parsed-kv{display:grid;grid-template-columns:132px minmax(0,1fr);gap:8px;align-items:start;font-size:13px}
+.kv .key{color:var(--muted)}
+.kv .value{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+
+/* misc */
+.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.preset-grid button{justify-content:flex-start;min-width:0}
+.parsed-list{display:grid;gap:8px;margin-top:14px}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{width:100%;border-collapse:collapse;min-width:720px}
+th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:10px;font-size:13px;line-height:1.45}
+th{background:#f0f3f7;color:#384252;position:sticky;top:0;z-index:1}
+tr:last-child td{border-bottom:0}
+pre{margin:0;overflow:auto;background:var(--code-bg);color:var(--code-ink);border-radius:8px;padding:12px;font-size:12.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.code-light{background:#f2f5f8;color:#222936;border:1px solid var(--line)}
+.small-note{color:var(--muted);font-size:12px}
+.footer-note{margin-top:18px;color:var(--muted);font-size:13px;line-height:1.5}
+
+@media(max-width:1180px){
+  .workspace,.split{grid-template-columns:1fr}
+  .command-panel{position:static}
+  .flow{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .metric-grid,.target-map{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+  .topbar-inner{grid-template-columns:1fr}
+  .status-strip{justify-content:flex-start}
+  main{padding:12px;overflow-x:hidden}
+  .panel-header{display:grid;grid-template-columns:1fr;justify-items:start}
+  .flow,.metric-grid,.target-map,.program-grid,.preset-grid{grid-template-columns:1fr}
+  .dag-row,.kv{grid-template-columns:1fr}
+  .dag-arrow{text-align:left}
+}
+</style>
 </head>
 <body>
-  <div class="page-shell">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div class="brand">
-          <h1>sycl-tla CMake -> Ninja 解释器</h1>
-          <p>输入配置命令和构建命令，查看这个仓库的 CMakeLists 流程、生成文件、Ninja DAG 和终端命令。</p>
-        </div>
-        <div class="status-strip" aria-label="当前仓库快照">
-          <span class="pill good"><span class="icon">G</span> Ninja generator</span>
-          <span class="pill"><span class="icon">D</span> Debug cache</span>
-          <span class="pill"><span class="icon">C</span> 136574 compile commands</span>
-          <span class="pill warn"><span class="icon">!</span> rules.ninja 缺失</span>
-        </div>
-      </div>
-    </header>
-
-    <main>
-      <div class="workspace">
-        <section class="panel command-panel" aria-labelledby="command-title">
-          <div class="panel-header">
-            <h2 class="panel-title" id="command-title"><span class="icon">$</span> 命令输入</h2>
-            <button class="ghost" id="resetBtn" type="button" title="恢复默认命令"><span class="icon">R</span> 重置</button>
-          </div>
-          <div class="panel-body">
-            <div class="field">
-              <label for="cmakeCommand">CMake 配置命令</label>
-              <textarea id="cmakeCommand" spellcheck="false"></textarea>
-            </div>
-            <div class="field">
-              <label for="buildCommand">Ninja 或 cmake --build 命令</label>
-              <textarea id="buildCommand" spellcheck="false"></textarea>
-            </div>
-            <div class="field">
-              <label for="programSelect">指定要编译的程序 / 产物</label>
-              <select id="programSelect"></select>
-            </div>
-            <div class="button-row">
-              <button class="primary" id="analyzeBtn" type="button" title="解析当前命令"><span class="icon">></span> 解析</button>
-              <button id="programBuildBtn" type="button" title="把构建命令切到所选程序"><span class="icon">P</span> 编译所选</button>
-              <button id="swapTargetBtn" type="button" title="切换到 test_all 目标"><span class="icon">T</span> test_all</button>
-              <button id="verboseBtn" type="button" title="加入 -v 查看真实命令"><span class="icon">V</span> verbose</button>
-            </div>
-
-            <div class="preset-grid" aria-label="常用命令">
-              <button type="button" data-preset="current"><span class="icon">N</span><span>当前 CUDA</span></button>
-              <button type="button" data-preset="syclIntel"><span class="icon">S</span><span>SYCL Intel</span></button>
-              <button type="button" data-preset="headers"><span class="icon">H</span><span>Headers only</span></button>
-              <button type="button" data-preset="fast"><span class="icon">F</span><span>少编译</span></button>
-            </div>
-
-            <div class="parsed-list" id="parsedList" aria-label="命令解析结果"></div>
-          </div>
-        </section>
-
-        <section class="panel" aria-labelledby="result-title">
-          <div class="panel-header">
-            <h2 class="panel-title" id="result-title"><span class="icon">M</span> 解释结果</h2>
-            <div class="chip-list" id="branchChips"></div>
-          </div>
-          <div class="panel-body">
-            <nav class="tabs" aria-label="解释视图">
-              <button class="tab" type="button" data-view="overview" aria-selected="true">总览</button>
-              <button class="tab" type="button" data-view="cmake" aria-selected="false">CMakeLists</button>
-              <button class="tab" type="button" data-view="program" aria-selected="false">指定程序</button>
-              <button class="tab" type="button" data-view="ninja" aria-selected="false">Ninja</button>
-              <button class="tab" type="button" data-view="terminal" aria-selected="false">终端命令</button>
-              <button class="tab" type="button" data-view="targets" aria-selected="false">目标表</button>
-            </nav>
-
-            <div class="view active" id="view-overview">
-              <div class="metric-grid" id="metrics"></div>
-              <div class="flow" id="phaseFlow"></div>
-              <div class="split">
-                <div class="stack" id="mainExplanation"></div>
-                <div class="stack">
-                  <div class="callout amber">
-                    <h3><span class="icon">!</span> 当前 build 目录状态</h3>
-                    <p>默认假设你已经 <code>cd build</code>。此时 <code>build.ninja</code> 存在，并引用 <code>CMakeFiles/rules.ninja</code>；但这个仓库当前没有该文件，所以直接运行 <code>ninja</code> 会在读取规则阶段失败。<code>compile_commands.json</code> 仍然保留了真实编译命令样本。</p>
-                  </div>
-                  <div class="callout teal">
-                    <h3><span class="icon">Q</span> 一句话模型</h3>
-                    <p>CMake 是配置器：读 <code>CMakeLists.txt</code>，把变量和目标翻译成 Ninja 文件。Ninja 是执行器：按 <code>build.ninja</code> 的依赖图，只运行缺失或过期产物对应的命令。</p>
-                  </div>
-                  <div class="callout green">
-                    <h3><span class="icon">V</span> 想看真实命令</h3>
-                    <p>在 <code>build/</code> 里对 Ninja 使用 <code>-v</code>，或者用 <code>cmake --build . --target TARGET --verbose</code>。本页的“终端命令”视图展示了当前仓库已经生成过的样本命令。</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="view" id="view-cmake">
-              <div class="split">
-                <div class="timeline" id="cmakeTimeline"></div>
-                <div class="stack">
-                  <div class="callout violet" id="branchDecision"></div>
-                  <div class="callout teal" id="directoryFlow"></div>
-                  <div class="callout green" id="targetRegistration"></div>
-                  <div class="callout" id="generatedFiles"></div>
-                  <pre class="code-light" id="cmakePseudo"></pre>
-                </div>
-              </div>
-            </div>
-
-            <div class="view" id="view-program">
-              <div class="split">
-                <div class="stack">
-                  <div class="program-card" id="programSummary"></div>
-                  <div class="program-grid" id="programFacts"></div>
-                  <div class="dag" id="programDag"></div>
-                </div>
-                <div class="stack">
-                  <div class="callout teal" id="programCmake"></div>
-                  <div class="callout green" id="programNinja"></div>
-                  <pre id="programCommands"></pre>
-                </div>
-              </div>
-            </div>
-
-            <div class="view" id="view-ninja">
-              <div class="split">
-                <div class="stack">
-                  <div class="callout teal">
-                    <h3><span class="icon">D</span> Ninja DAG</h3>
-                    <p><code>build target: rule inputs || order-only-deps</code> 是核心格式。Ninja 先展开目标依赖，再根据时间戳决定每个边是否需要执行。</p>
-                  </div>
-                  <div class="dag" id="dagView"></div>
-                </div>
-                <div class="stack">
-                  <div class="callout" id="ninjaFiles"></div>
-                  <pre id="ninjaSnippet"></pre>
-                </div>
-              </div>
-            </div>
-
-            <div class="view" id="view-terminal">
-              <div class="split">
-                <div class="stack" id="terminalNarrative"></div>
-                <div class="stack">
-                  <div class="callout amber">
-                    <h3><span class="icon">V</span> Ninja 默认不打印完整命令</h3>
-                    <p>不加 <code>-v</code> 时通常只显示描述。加 <code>-v</code> 后会打印编译器、归档器、链接器和自定义命令的完整命令行。</p>
-                  </div>
-                  <pre id="terminalCommands"></pre>
-                </div>
-              </div>
-            </div>
-
-            <div class="view" id="view-targets">
-              <div class="target-map" id="targetMap"></div>
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>输入目标</th>
-                      <th>Ninja 会先找什么</th>
-                      <th>可能执行的命令</th>
-                      <th>来自哪里</th>
-                    </tr>
-                  </thead>
-                  <tbody id="targetTable"></tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <p class="footer-note">本页是静态 HTML，不会执行本机命令。它根据当前仓库的 <code>CMakeLists.txt</code>、<code>build/build.ninja</code> 和 <code>build/compile_commands.json</code> 摘要来解释流程。</p>
-    </main>
+<div class="page-shell">
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <h1>sycl-tla CMake → Ninja 解释器</h1>
+      <p>输入配置命令和构建命令，查看 CMakeLists 流程、生成文件、Ninja DAG 和终端命令。</p>
+    </div>
+    <div class="status-strip">
+      <span class="pill good"><span class="icon">G</span> Ninja generator</span>
+      <span class="pill"><span class="icon">D</span> Debug cache</span>
+      <span class="pill"><span class="icon">C</span> 136574 compile commands</span>
+      <span class="pill warn"><span class="icon">!</span> rules.ninja 缺失</span>
+    </div>
   </div>
+</header>
 
-  <script>
-    const DEFAULT_CMAKE = "cmake -S .. -B . -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON";
-    const DEFAULT_BUILD = "ninja test_all";
+<main>
+<div class="workspace">
+  <!-- LEFT: Command Panel -->
+  <section class="panel command-panel">
+    <div class="panel-header">
+      <h2 class="panel-title"><span class="icon">$</span> 命令输入</h2>
+      <button class="ghost" id="resetBtn">重置</button>
+    </div>
+    <div class="panel-body">
+      <div class="field"><label for="cmakeCommand">CMake 配置命令</label><textarea id="cmakeCommand" spellcheck="false"></textarea></div>
+      <div class="field"><label for="buildCommand">Ninja 或 cmake --build 命令</label><textarea id="buildCommand" spellcheck="false"></textarea></div>
+      <div class="field"><label for="programSelect">指定要编译的程序</label><select id="programSelect"></select></div>
+      <div class="button-row">
+        <button class="primary" id="analyzeBtn">解析</button>
+        <button id="programBuildBtn">编译所选</button>
+        <button id="swapTargetBtn">test_all</button>
+        <button id="verboseBtn">verbose</button>
+      </div>
+      <div class="preset-grid">
+        <button data-preset="current">当前 CUDA</button>
+        <button data-preset="syclIntel">SYCL Intel</button>
+        <button data-preset="criDiag">CRI 诊断</button>
+        <button data-preset="headers">Headers only</button>
+        <button data-preset="fast">少编译</button>
+      </div>
+      <div class="parsed-list" id="parsedList"></div>
+    </div>
+  </section>
 
-    const presets = {
-      current: {
-        cmake: DEFAULT_CMAKE,
-        build: "ninja test_all",
-        program: "cutlass_profiler"
-      },
-      syclIntel: {
-        cmake: "cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_SYCL=ON -DDPCPP_SYCL_TARGET=intel_gpu_bmg_g21 -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
-        build: "ninja cutlass_examples -v",
-        program: "00_bmg_gemm"
-      },
-      headers: {
-        cmake: "cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_HEADERS_ONLY=ON -DCMAKE_BUILD_TYPE=Release",
-        build: "ninja install",
-        program: "cutlass_library"
-      },
-      fast: {
-        cmake: "cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_TESTS=OFF -DCUTLASS_ENABLE_BENCHMARKS=OFF -DCUTLASS_ENABLE_PROFILER=OFF -DCMAKE_BUILD_TYPE=Debug",
-        build: "ninja",
-        program: "cutlass_library"
-      }
-    };
+  <!-- RIGHT: Result Panel -->
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title"><span class="icon">M</span> 解释结果</h2>
+      <div class="chip-list" id="branchChips"></div>
+    </div>
+    <div class="panel-body">
+      <nav class="tabs">
+        <button class="tab" data-view="overview" aria-selected="true">总览</button>
+        <button class="tab" data-view="cmake">CMakeLists</button>
+        <button class="tab" data-view="program">指定程序</button>
+        <button class="tab" data-view="ninja">Ninja</button>
+        <button class="tab" data-view="terminal">终端命令</button>
+        <button class="tab" data-view="targets">目标表</button>
+      </nav>
 
-    const repo = {
-      source: "/home/zeke/data/project/sycl-tla",
-      build: "/home/zeke/data/project/sycl-tla/build",
-      generator: "Ninja",
-      buildType: "Debug",
-      compileCommands: 136574,
-      rulesNinjaPresent: false
-    };
-
-    const programCatalog = [
-      {
-        id: "cutlass_profiler",
-        label: "cutlass_profiler 可执行程序",
-        kind: "executable",
-        target: "cutlass_profiler",
-        output: "tools/profiler/cutlass_profiler",
-        cmakeFile: "tools/profiler/CMakeLists.txt:65",
-        cmakeSummary: "tools/profiler/CMakeLists.txt 调用 cutlass_add_executable(cutlass_profiler ...)，再 target_link_libraries 到 cutlass_lib、cutlass_tools_util_includes、cudart、cuda_driver。",
-        sourceFiles: ["tools/profiler/src/main.cpp", "tools/profiler/src/cutlass_profiler.cu", "tools/profiler/src/*_operation_profiler.cu"],
-        objectFiles: ["tools/profiler/CMakeFiles/cutlass_profiler.dir/src/main.cpp.o", "tools/profiler/CMakeFiles/cutlass_profiler.dir/src/cutlass_profiler.cu.o", "tools/profiler/CMakeFiles/cutlass_profiler.dir/src/*_operation_profiler.cu.o"],
-        ninjaSummary: "Ninja 先把 phony 目标 cutlass_profiler 映射到 tools/profiler/cutlass_profiler，再编译 C++/CUDA 对象文件，最后用 CXX_EXECUTABLE_LINKER__cutlass_profiler_Debug 链接。",
-        ninjaSnippet: [
-          "build cutlass_profiler: phony tools/profiler/cutlass_profiler",
-          "",
-          "build tools/profiler/cutlass_profiler: CXX_EXECUTABLE_LINKER__cutlass_profiler_Debug \\",
-          "  tools/profiler/CMakeFiles/cutlass_profiler.dir/src/main.cpp.o \\",
-          "  tools/profiler/CMakeFiles/cutlass_profiler.dir/src/cutlass_profiler.cu.o ... | tools/library/libcutlass.debug.so",
-          "  LINK_LIBRARIES = ... tools/library/libcutlass.debug.so ... -lcudart -lcuda",
-          "  TARGET_FILE = tools/profiler/cutlass_profiler"
-        ],
-        commands: [
-          "/usr/bin/g++ -I/home/zeke/data/project/sycl-tla/include -I/home/zeke/data/project/sycl-tla/tools/profiler/include -I/home/zeke/data/project/sycl-tla/build/include -I/home/zeke/data/project/sycl-tla/tools/library/include -I/home/zeke/data/project/sycl-tla/tools/util/include -isystem /usr/local/cuda/include -DCUTLASS_VERSIONS_GENERATED -g -fPIE -std=c++17 -o tools/profiler/CMakeFiles/cutlass_profiler.dir/src/main.cpp.o -c /home/zeke/data/project/sycl-tla/tools/profiler/src/main.cpp",
-          "/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -I/home/zeke/data/project/sycl-tla/include -I/home/zeke/data/project/sycl-tla/tools/profiler/include -I/home/zeke/data/project/sycl-tla/build/include ... -DCUTLASS_TEST_LEVEL=0 -std=c++17 -x cu -c /home/zeke/data/project/sycl-tla/tools/profiler/src/cutlass_profiler.cu -o tools/profiler/CMakeFiles/cutlass_profiler.dir/src/cutlass_profiler.cu.o",
-          "/usr/bin/g++ -g tools/profiler/CMakeFiles/cutlass_profiler.dir/src/main.cpp.o tools/profiler/CMakeFiles/cutlass_profiler.dir/src/cutlass_profiler.cu.o ... -o tools/profiler/cutlass_profiler -Wl,-rpath,... tools/library/libcutlass.debug.so -lcudart -lcuda"
-        ],
-        enabledWhen: ctx => ctx.tools && ctx.profiler && !ctx.sycl
-      },
-      {
-        id: "cutlass_library",
-        label: "cutlass_library 动态库",
-        kind: "shared library",
-        target: "cutlass_library",
-        output: "tools/library/libcutlass.debug.so",
-        cmakeFile: "tools/library/CMakeLists.txt:91",
-        cmakeSummary: "tools/library/CMakeLists.txt 的 cutlass_add_cutlass_library() 先创建 cutlass_library_objs 对象库，再把对象文件链接为 libcutlass.debug.so 和 libcutlass.debug.a。",
-        sourceFiles: ["tools/library/src/handle.cu", "tools/library/src/manifest.cpp", "build/tools/library/generated/*"],
-        objectFiles: ["tools/library/CMakeFiles/cutlass_library_objs.dir/src/handle.cu.o", "tools/library/CMakeFiles/cutlass_library_objs.dir/src/manifest.cpp.o", "tools/library/CMakeFiles/cutlass_library_objs.dir/generated/*"],
-        ninjaSummary: "Ninja 的 cutlass_library 是 phony，指向 tools/library/libcutlass.debug.so。真实边使用 CXX_SHARED_LIBRARY_LINKER__cutlass_library_Debug，输入是一大组对象库产物和生成的 kernel 库。",
-        ninjaSnippet: [
-          "build cutlass_library: phony tools/library/libcutlass.debug.so",
-          "",
-          "build tools/library/libcutlass.debug.so: CXX_SHARED_LIBRARY_LINKER__cutlass_library_Debug \\",
-          "  tools/library/CMakeFiles/cutlass_library_objs.dir/src/handle.cu.o \\",
-          "  tools/library/CMakeFiles/cutlass_library_objs.dir/src/manifest.cpp.o \\",
-          "  tools/library/CMakeFiles/cutlass_library_objs.dir/generated/gemm/all_gemm_operations.cu.o ...",
-          "  TARGET_FILE = tools/library/libcutlass.debug.so"
-        ],
-        commands: [
-          { sample: "manifest" },
-          { sample: "nvccShort" },
-          "/usr/bin/g++ -fPIC -g -shared -Wl,-soname,libcutlass.debug.so -o tools/library/libcutlass.debug.so tools/library/CMakeFiles/cutlass_library_objs.dir/src/*.o tools/library/CMakeFiles/cutlass_library_objs.dir/generated/**/*.o ... -lcudadevrt -lcudart"
-        ],
-        enabledWhen: ctx => ctx.tools && ctx.library
-      },
-      {
-        id: "cutlass_benchmarks_gemm_cuda",
-        label: "GEMM CUDA benchmark",
-        kind: "executable",
-        target: "cutlass_benchmarks_gemm_cuda",
-        output: "benchmarks/gemm/cutlass_benchmarks_gemm_cuda",
-        cmakeFile: "benchmarks/gemm/CMakeLists.txt:59",
-        cmakeSummary: "benchmarks/gemm/CMakeLists.txt 在非 SYCL 分支调用 cutlass_benchmark_add_executable(cutlass_benchmarks_gemm_cuda main.cu ...)，并链接 googlebenchmark。",
-        sourceFiles: ["benchmarks/gemm/main.cu"],
-        objectFiles: ["benchmarks/gemm/CMakeFiles/cutlass_benchmarks_gemm_cuda.dir/main.cu.o"],
-        ninjaSummary: "Ninja 把 phony 目标 cutlass_benchmarks_gemm_cuda 指向 benchmarks/gemm/cutlass_benchmarks_gemm_cuda，先编译 main.cu，再链接 libbenchmark.a 和 CUDA 库。",
-        ninjaSnippet: [
-          "build cutlass_benchmarks_gemm_cuda: phony benchmarks/gemm/cutlass_benchmarks_gemm_cuda",
-          "",
-          "build benchmarks/gemm/cutlass_benchmarks_gemm_cuda: CXX_EXECUTABLE_LINKER__cutlass_benchmarks_gemm_cuda_Debug \\",
-          "  benchmarks/gemm/CMakeFiles/cutlass_benchmarks_gemm_cuda.dir/main.cu.o | _deps/googlebenchmark-build/src/libbenchmark.a",
-          "  TARGET_FILE = benchmarks/gemm/cutlass_benchmarks_gemm_cuda"
-        ],
-        commands: [
-          "/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -DBENCHMARK_STATIC_DEFINE -I/home/zeke/data/project/sycl-tla/include -I/home/zeke/data/project/sycl-tla/build/include -I/home/zeke/data/project/sycl-tla/tools/util/include -I/home/zeke/data/project/sycl-tla/build/_deps/googlebenchmark-src/include ... -std=c++17 -x cu -c /home/zeke/data/project/sycl-tla/benchmarks/gemm/main.cu -o benchmarks/gemm/CMakeFiles/cutlass_benchmarks_gemm_cuda.dir/main.cu.o",
-          "/usr/bin/g++ -g benchmarks/gemm/CMakeFiles/cutlass_benchmarks_gemm_cuda.dir/main.cu.o -o benchmarks/gemm/cutlass_benchmarks_gemm_cuda _deps/googlebenchmark-build/src/libbenchmark.a -lcuda -lcudart"
-        ],
-        enabledWhen: ctx => ctx.benchmarks && !ctx.sycl
-      },
-      {
-        id: "test_self_contained_includes",
-        label: "self-contained includes 检查库",
-        kind: "module library",
-        target: "test_self_contained_includes",
-        output: "test/self_contained_includes/libtest_self_contained_includes.so",
-        cmakeFile: "test/self_contained_includes/CMakeLists.txt:277",
-        cmakeSummary: "test/self_contained_includes/CMakeLists.txt 为每个 header 生成一个 .cu 文件，再 cutlass_add_library(test_self_contained_includes MODULE ...)。",
-        sourceFiles: ["build/test/self_contained_includes/cutlass%array.h.cu", "build/test/self_contained_includes/cute%*.cu"],
-        objectFiles: ["test/self_contained_includes/CMakeFiles/test_self_contained_includes.dir/cutlass%array.h.cu.o", "test/self_contained_includes/CMakeFiles/test_self_contained_includes.dir/cute%*.cu.o"],
-        ninjaSummary: "Ninja 会编译大量自动生成的 header 包装 .cu 文件，最后用 CUDA_MODULE_LIBRARY_LINKER__test_self_contained_includes_Debug 链接成模块库。",
-        ninjaSnippet: [
-          "build test_self_contained_includes: phony test/self_contained_includes/libtest_self_contained_includes.so",
-          "",
-          "build test/self_contained_includes/libtest_self_contained_includes.so: CUDA_MODULE_LIBRARY_LINKER__test_self_contained_includes_Debug \\",
-          "  test/self_contained_includes/CMakeFiles/test_self_contained_includes.dir/cutlass%array.h.cu.o ...",
-          "  TARGET_FILE = test/self_contained_includes/libtest_self_contained_includes.so"
-        ],
-        commands: [
-          "/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -Dtest_self_contained_includes_EXPORTS -I/home/zeke/data/project/sycl-tla/include -I/home/zeke/data/project/sycl-tla/build/include ... -std=c++17 -x cu -c /home/zeke/data/project/sycl-tla/build/test/self_contained_includes/cutlass%array.h.cu -o test/self_contained_includes/CMakeFiles/test_self_contained_includes.dir/cutlass%array.h.cu.o",
-          "/usr/local/cuda/bin/nvcc -shared -o test/self_contained_includes/libtest_self_contained_includes.so test/self_contained_includes/CMakeFiles/test_self_contained_includes.dir/*.o -lcudadevrt -lcudart_static -lrt -lpthread -ldl"
-        ],
-        enabledWhen: ctx => ctx.tests && !ctx.sycl
-      },
-      {
-        id: "00_bmg_gemm",
-        label: "00_bmg_gemm SYCL 示例",
-        kind: "SYCL executable",
-        target: "00_bmg_gemm",
-        output: "examples/00_bmg_gemm/00_bmg_gemm",
-        cmakeFile: "examples/00_bmg_gemm/CMakeLists.txt:34",
-        cmakeSummary: "examples/00_bmg_gemm/CMakeLists.txt 调用 cutlass_example_add_executable(00_bmg_gemm 00_bmg_gemm.cpp ...)。只有 CUTLASS_ENABLE_SYCL=ON 时 examples/CMakeLists.txt 才会 add_subdirectory 这个示例。",
-        sourceFiles: ["examples/00_bmg_gemm/00_bmg_gemm.cpp"],
-        objectFiles: ["examples/00_bmg_gemm/CMakeFiles/00_bmg_gemm.dir/00_bmg_gemm.cpp.o"],
-        ninjaSummary: "在 SYCL 配置中，Ninja 目标 00_bmg_gemm 会编译 00_bmg_gemm.cpp，并链接 CUTLASS、tools util、oneMKL 和 SYCL 运行库。当前 build.ninja 是 CUDA 配置，所以没有这个真实边。",
-        ninjaSnippet: [
-          "if (CUTLASS_ENABLE_SYCL)",
-          "  add_subdirectory(00_bmg_gemm)",
-          "",
-          "cutlass_example_add_executable(00_bmg_gemm 00_bmg_gemm.cpp ...)",
-          "",
-          "# 重新用 -DCUTLASS_ENABLE_SYCL=ON 配置后，Ninja 会出现类似：",
-          "build 00_bmg_gemm: phony examples/00_bmg_gemm/00_bmg_gemm"
-        ],
-        commands: [
-          "icpx -fsycl -fsycl-targets=spir64_gen ... -I include -I tools/util/include -c examples/00_bmg_gemm/00_bmg_gemm.cpp -o examples/00_bmg_gemm/CMakeFiles/00_bmg_gemm.dir/00_bmg_gemm.cpp.o",
-          "icpx -fsycl examples/00_bmg_gemm/CMakeFiles/00_bmg_gemm.dir/00_bmg_gemm.cpp.o -o examples/00_bmg_gemm/00_bmg_gemm ... -lonemkl"
-        ],
-        enabledWhen: ctx => ctx.sycl && ctx.examples
-      }
-    ];
-
-    const cmakeSteps = [
-      {
-        title: "入口和最低版本",
-        ref: "CMakeLists.txt:29",
-        active: () => true,
-        text: ctx => ctx.sycl
-          ? "CUTLASS_ENABLE_SYCL=ON 时要求 CMake 3.22，并预先把 GTest/Benchmark 头文件按 SYSTEM include。"
-          : "CUTLASS_ENABLE_SYCL 未开启时要求 CMake 3.19，并设置 CMP0112 策略。"
-      },
-      {
-        title: "读取 CUTLASS 版本并 project()",
-        ref: "CMakeLists.txt:62",
-        active: () => true,
-        text: () => "读取 include/cutlass/version.h 的宏，随后 project(CUTLASS ... LANGUAGES CXX)，这一步决定编译器、平台和后续缓存变量。"
-      },
-      {
-        title: "识别宿主编译器",
-        ref: "CMakeLists.txt:78",
-        active: () => true,
-        text: () => "根据 CMAKE_CXX_COMPILER_ID 设置 CUTLASS_GNU_HOST_COMPILE、CUTLASS_CLANG_HOST_COMPILE 或 CUTLASS_MSVC_HOST_COMPILE。"
-      },
-      {
-        title: "选择 CUDA 或 SYCL 路线",
-        ref: "CMakeLists.txt:90",
-        active: ctx => true,
-        text: ctx => ctx.sycl
-          ? "跳过 CUDA.cmake，进入 SYCL option、DPCPP_SYCL_TARGET 校验、find_package(DPCPP) 和 include(SYCL.cmake)。"
-          : "执行 include(CUDA.cmake)，随后用 CUDA_VERSION 决定 NVCC 架构、PTX/CUBIN 和 CUDA 编译 flags。"
-      },
-      {
-        title: "SYCL 目标列表校验",
-        ref: "CMakeLists.txt:118",
-        active: ctx => ctx.sycl,
-        text: ctx => {
-          if (!ctx.sycl) return "未开启 SYCL，这段 option 只写入默认缓存，不进入 if(CUTLASS_ENABLE_SYCL)。";
-          if (ctx.syclError) return ctx.syclError;
-          return `DPCPP_SYCL_TARGET=${ctx.dpcppTarget || "(空)"} 会被拆成列表，只允许 Intel 目标或 nvptx64-nvidia-cuda，且不能同时 Intel + NVIDIA。`;
-        }
-      },
-      {
-        title: "通用标准和外部依赖",
-        ref: "CMakeLists.txt:196",
-        active: () => true,
-        text: () => "设置 C++17/CUDA17，查找 Python3，include(customConfigs.cmake)，非 headers-only 时还会 include(cmake/onemkl.cmake)。"
-      },
-      {
-        title: "功能开关写入 cache",
-        ref: "CMakeLists.txt:226",
-        active: () => true,
-        text: ctx => ctx.headersOnly
-          ? "CUTLASS_ENABLE_HEADERS_ONLY=ON 会把 examples/tools/library/tests 的初始值改成 OFF。"
-          : "默认打开 examples、tools、library；如果这是顶层 project，也默认打开 tests。profiler 默认跟随 library。"
-      },
-      {
-        title: "架构和编译选项函数",
-        ref: "CMakeLists.txt:733",
-        active: () => true,
-        text: ctx => ctx.sycl
-          ? "SYCL.cmake 重定义 cutlass_add_executable，把 .cu 当作 CXX 源，再套用标准编译选项。"
-          : "cutlass_apply_cuda_gencode_flags 设置 CUDA_ARCHITECTURES，cutlass_apply_standard_compile_options 把 NVCC flags 注入目标。"
-      },
-      {
-        title: "核心接口库 CUTLASS",
-        ref: "CMakeLists.txt:825",
-        active: () => true,
-        text: () => "创建 INTERFACE 库 CUTLASS，挂 include/cutlass、build/include 和 CUDA toolkit include，并生成 version_extended.h。"
-      },
-      {
-        title: "测试和第三方库",
-        ref: "CMakeLists.txt:927",
-        active: ctx => ctx.tests,
-        text: () => "include(CTest)、enable_testing；如果打开 GTest 单测，会 include(cmake/googletest.cmake)，再处理 cuBLAS/cuDNN 选项。"
-      },
-      {
-        title: "进入子目录生成目标",
-        ref: "CMakeLists.txt:1253",
-        active: () => true,
-        text: ctx => {
-          const parts = [];
-          if (ctx.tools) parts.push("tools");
-          if (ctx.examples) parts.push("examples");
-          if (ctx.tests) parts.push("test");
-          if (ctx.benchmarks) parts.push("benchmarks");
-          return parts.length ? `本次会 add_subdirectory(${parts.join(", ")})。每个子目录继续 add_library/add_executable/add_custom_target。` : "主要子目录都被关闭，只保留核心接口库、安装和包配置相关目标。";
-        }
-      },
-      {
-        title: "安装和包配置",
-        ref: "CMakeLists.txt:1308",
-        active: () => true,
-        text: () => "生成 NvidiaCutlassConfig.cmake、NvidiaCutlassConfigVersion.cmake 和 install/export 规则，Ninja 的 install 目标会调用 cmake -P cmake_install.cmake。"
-      }
-    ];
-
-    const targetFacts = [
-      {
-        name: "all",
-        match: target => target === "all" || target === "",
-        lookup: "默认目标，展开 build.ninja 里的 all 子图",
-        command: "编译过期对象、归档库、链接可执行文件、自定义命令",
-        source: "CMake 目标图整体"
-      },
-      {
-        name: "test",
-        match: target => target === "test",
-        lookup: "build CMakeFiles/test.util: CUSTOM_COMMAND",
-        command: "cd build && /usr/bin/ctest --force-new-ctest-process",
-        source: "build/build.ninja:251"
-      },
-      {
-        name: "test_all",
-        match: target => target === "test_all",
-        lookup: "phony 目标，依赖 examples/test_examples、test/unit/test_unit、profiler 测试",
-        command: "先构建依赖的测试二进制，再运行对应 custom test target",
-        source: "build/build.ninja:221"
-      },
-      {
-        name: "rebuild_cache",
-        match: target => target === "rebuild_cache",
-        lookup: "build CMakeFiles/rebuild_cache.util: CUSTOM_COMMAND",
-        command: "cd build && /usr/bin/cmake --regenerate-during-build -S... -B...",
-        source: "build/build.ninja:274"
-      },
-      {
-        name: "install",
-        match: target => target === "install" || target === "install/local" || target === "install/strip",
-        lookup: "install 相关 phony 目标",
-        command: "cd build && /usr/bin/cmake -P cmake_install.cmake",
-        source: "build/build.ninja:292"
-      },
-      {
-        name: "package",
-        match: target => target === "package" || target === "package_source",
-        lookup: "CPack custom command",
-        command: "cd build && /usr/bin/cpack --config ./CPackConfig.cmake",
-        source: "build/build.ninja:227"
-      },
-      {
-        name: "onemkl_project",
-        match: target => target.includes("onemkl"),
-        lookup: "ExternalProject phony 和 stamp 文件",
-        command: "git clone/configure/build/install oneMKL，再 touch stamp",
-        source: "build/build.ninja:334"
-      },
-      {
-        name: "gtest",
-        match: target => target.includes("gtest") || target.includes("gmock"),
-        lookup: "CXX object -> static library",
-        command: "/usr/bin/g++ ... -c gtest-all.cc; /usr/bin/ar qc lib/libgtest.a ...",
-        source: "build/build.ninja:913"
-      },
-      {
-        name: "cutlass_library_objs",
-        match: target => target.includes("cutlass_library"),
-        lookup: "OBJECT_LIBRARY target cutlass_library_objs",
-        command: "nvcc/g++ 编译 tools/library/src 和 generated/* 源文件为 .o",
-        source: "tools/library/CMakeLists.txt:91"
-      },
-      {
-        name: "cutlass_examples",
-        match: target => target.includes("example") || target.includes("cutlass_examples"),
-        lookup: "examples/CMakeLists.txt 里的 custom target 和示例 executable",
-        command: "SYCL 模式下 add_sycl_to_target/add_onemkl_to_target；非 SYCL 模式该子目录提示不构建 examples",
-        source: "examples/CMakeLists.txt:33"
-      }
-    ];
-
-    const sampleCommands = {
-      gtest: "/usr/bin/g++ -I/home/zeke/data/project/sycl-tla/include -I/home/zeke/data/project/sycl-tla/build/_deps/googletest-src/googletest/include -I/home/zeke/data/project/sycl-tla/build/_deps/googletest-src/googletest -DCUTLASS_VERSIONS_GENERATED -g -fPIC -Wall -Wshadow -Wundef -Wno-error=dangling-else -DGTEST_HAS_PTHREAD=1 -fexceptions -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -std=c++17 -o _deps/googletest-build/googletest/CMakeFiles/gtest.dir/src/gtest-all.cc.o -c /home/zeke/data/project/sycl-tla/build/_deps/googletest-src/googletest/src/gtest-all.cc",
-      manifest: "/usr/bin/g++ -I/home/zeke/data/project/sycl-tla/include -I/home/zeke/data/project/sycl-tla/build/include -I/home/zeke/data/project/sycl-tla/tools/library/include -I/home/zeke/data/project/sycl-tla/tools/util/include -I/home/zeke/data/project/sycl-tla/tools/library/src -I/home/zeke/data/project/sycl-tla/build/tools/library/include -isystem /usr/local/cuda/include -DCUTLASS_VERSIONS_GENERATED -g -fPIC -std=c++17 -o tools/library/CMakeFiles/cutlass_library_objs.dir/src/manifest.cpp.o -c /home/zeke/data/project/sycl-tla/tools/library/src/manifest.cpp",
-      nvccShort: "/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -I/home/zeke/data/project/sycl-tla/include -I/home/zeke/data/project/sycl-tla/build/include ... -DCUTLASS_ENABLE_TENSOR_CORE_MMA=1 -DCUTLASS_ENABLE_GDC_FOR_SM100=1 --expt-relaxed-constexpr -DCUTLASS_TEST_LEVEL=0 -std=c++17 -x cu -c tools/library/src/handle.cu -o tools/library/CMakeFiles/cutlass_library_objs.dir/src/handle.cu.o",
-      ctest: "cd /home/zeke/data/project/sycl-tla/build && /usr/bin/ctest --force-new-ctest-process",
-      rebuild: "cd /home/zeke/data/project/sycl-tla/build && /usr/bin/cmake --regenerate-during-build -S/home/zeke/data/project/sycl-tla -B/home/zeke/data/project/sycl-tla/build",
-      install: "cd /home/zeke/data/project/sycl-tla/build && /usr/bin/cmake -P cmake_install.cmake",
-      onemklConfigure: "cd /home/zeke/data/project/sycl-tla/build/deps/oneMKL/src/onemkl_project-build && /usr/bin/cmake -DCMAKE_C_COMPILER=/usr/bin/gcc -DCMAKE_CXX_COMPILER=/usr/bin/g++ -DCMAKE_GENERATOR=Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INSTALL_PREFIX=/home/zeke/data/project/sycl-tla/build/deps/oneMKL -DENABLE_MKLCPU_BACKEND=OFF -DENABLE_MKLGPU_BACKEND=OFF -DBUILD_FUNCTIONAL_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_DOC=OFF -DTARGET_DOMAINS=rng -GNinja /home/zeke/data/project/sycl-tla/build/deps/oneMKL/src/onemkl_project",
-      onemklBuild: "cd /home/zeke/data/project/sycl-tla/build/deps/oneMKL/src/onemkl_project-build && /usr/bin/cmake --build .",
-      onemklInstall: "cd /home/zeke/data/project/sycl-tla/build/deps/oneMKL/src/onemkl_project-build && /usr/bin/cmake --build . --target install"
-    };
-
-    const snippets = {
-      ninjaHeader: [
-        "# CMAKE generated file: DO NOT EDIT!",
-        "# Generated by \"Ninja\" Generator, CMake Version 3.22",
-        "ninja_required_version = 1.8",
-        "CONFIGURATION = Debug",
-        "include CMakeFiles/rules.ninja",
-        "cmake_ninja_workdir = /home/zeke/data/project/sycl-tla/build/"
-      ].join("\n"),
-      test: [
-        "build CMakeFiles/test.util: CUSTOM_COMMAND",
-        "  COMMAND = cd /home/zeke/data/project/sycl-tla/build && /usr/bin/ctest --force-new-ctest-process",
-        "  DESC = Running tests...",
-        "  pool = console",
-        "",
-        "build test: phony CMakeFiles/test.util"
-      ].join("\n"),
-      testAll: [
-        "build test_all: phony examples/test_examples test/unit/test_unit tools/profiler/test_profiler tools/profiler/test_profiler_conv2d ...",
-        "",
-        "# phony 目标自己不运行编译器，它只是把一组真实目标串起来。"
-      ].join("\n"),
-      object: [
-        "build tools/library/CMakeFiles/cutlass_library_objs.dir/src/handle.cu.o: CUDA_COMPILER__cutlass_library_objs_Debug tools/library/src/handle.cu || cmake_object_order_depends_target_cutlass_library_objs",
-        "  DEP_FILE = tools/library/CMakeFiles/cutlass_library_objs.dir/src/handle.cu.o.d",
-        "  OBJECT_DIR = tools/library/CMakeFiles/cutlass_library_objs.dir",
-        "",
-        "build _deps/googletest-build/googletest/CMakeFiles/gtest.dir/src/gtest-all.cc.o: CXX_COMPILER__gtest_Debug .../gtest-all.cc || cmake_object_order_depends_target_gtest",
-        "  FLAGS = -DCUTLASS_VERSIONS_GENERATED -g -fPIC ... -std=c++17"
-      ].join("\n"),
-      onemkl: [
-        "build deps/oneMKL/src/onemkl_project-stamp/onemkl_project-configure: CUSTOM_COMMAND ...",
-        "  COMMAND = cd .../onemkl_project-build && /usr/bin/cmake ... -GNinja .../onemkl_project",
-        "",
-        "build deps/oneMKL/src/onemkl_project-stamp/onemkl_project-build deps/oneMKL/lib/libonemkl.so: CUSTOM_COMMAND ...",
-        "  COMMAND = cd .../onemkl_project-build && /usr/bin/cmake --build .",
-        "",
-        "build deps/oneMKL/src/onemkl_project-stamp/onemkl_project-install: CUSTOM_COMMAND ...",
-        "  COMMAND = cd .../onemkl_project-build && /usr/bin/cmake --build . --target install"
-      ].join("\n")
-    };
-
-    function escapeHtml(value) {
-      return String(value)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function tokenize(command) {
-      const matches = command.match(/"([^"\\]|\\.)*"|'([^'\\]|\\.)*'|\S+/g) || [];
-      return matches.map(token => token.replace(/^["']|["']$/g, ""));
-    }
-
-    function parseDefines(tokens) {
-      const vars = {};
-      tokens.forEach((token, index) => {
-        let item = token;
-        if (item === "-D" && tokens[index + 1]) item = `-D${tokens[index + 1]}`;
-        if (!item.startsWith("-D")) return;
-        const body = item.slice(2);
-        const eq = body.indexOf("=");
-        if (eq === -1) {
-          vars[body] = "ON";
-        } else {
-          vars[body.slice(0, eq)] = body.slice(eq + 1);
-        }
-      });
-      return vars;
-    }
-
-    function parseCMake(command) {
-      const tokens = tokenize(command);
-      const vars = parseDefines(tokens);
-      let sourceDir = "..";
-      let buildDir = ".";
-      let generator = "";
-      let mode = "configure";
-      let explicitSource = false;
-      tokens.forEach((token, index) => {
-        if (token === "--build") {
-          mode = "build";
-          if (tokens[index + 1]) buildDir = tokens[index + 1];
-        }
-        if (token === "-S" && tokens[index + 1]) {
-          sourceDir = tokens[index + 1];
-          explicitSource = true;
-        }
-        if (token.startsWith("-S") && token.length > 2) {
-          sourceDir = token.slice(2);
-          explicitSource = true;
-        }
-        if (token === "-B" && tokens[index + 1]) buildDir = tokens[index + 1];
-        if (token.startsWith("-B") && token.length > 2) buildDir = token.slice(2);
-        if (token === "-G" && tokens[index + 1]) generator = tokens[index + 1];
-        if (token.startsWith("-G") && token.length > 2) generator = token.slice(2);
-      });
-      if (!explicitSource && mode === "configure") {
-        for (let i = 1; i < tokens.length; i += 1) {
-          const token = tokens[i];
-          const prev = tokens[i - 1];
-          if (prev === "-S" || prev === "-B" || prev === "-G" || prev === "-D") continue;
-          if (prev === "--build" || prev === "--install" || prev === "--open") continue;
-          if (prev === "-C" || prev === "-U") continue;
-          if (token.startsWith("-")) continue;
-          sourceDir = token;
-          break;
-        }
-      }
-      return { command, tokens, vars, sourceDir, buildDir, generator: generator || "(默认)", mode };
-    }
-
-    function parseBuild(command) {
-      const tokens = tokenize(command);
-      let tool = tokens[0] || "ninja";
-      let buildDir = ".";
-      let target = "all";
-      let jobs = "";
-      let verbose = false;
-      const targets = [];
-
-      if (tool === "cmake" && tokens.includes("--build")) {
-        const buildIdx = tokens.indexOf("--build");
-        if (tokens[buildIdx + 1]) buildDir = tokens[buildIdx + 1];
-        tokens.forEach((token, index) => {
-          if ((token === "--target" || token === "-t") && tokens[index + 1]) target = tokens[index + 1];
-          if (token === "--verbose" || token === "-v") verbose = true;
-          if (token === "-j" && tokens[index + 1]) jobs = tokens[index + 1];
-          if (token.startsWith("-j") && token.length > 2) jobs = token.slice(2);
-        });
-        tool = "cmake --build";
-      } else {
-        tokens.forEach((token, index) => {
-          if (token === "-C" && tokens[index + 1]) buildDir = tokens[index + 1];
-          if (token === "-v") verbose = true;
-          if (token === "-j" && tokens[index + 1]) jobs = tokens[index + 1];
-          if (token.startsWith("-j") && token.length > 2) jobs = token.slice(2);
-        });
-        for (let i = 1; i < tokens.length; i += 1) {
-          const token = tokens[i];
-          const prev = tokens[i - 1];
-          if (prev === "-C" || prev === "-j" || token.startsWith("-")) continue;
-          targets.push(token);
-        }
-        if (targets.length) target = targets[0];
-      }
-
-      return { command, tokens, tool, buildDir, target, jobs, verbose };
-    }
-
-    function boolFromVars(vars, key, fallback) {
-      if (!(key in vars)) return fallback;
-      const value = String(vars[key]).trim().toUpperCase();
-      if (["ON", "TRUE", "YES", "1"].includes(value)) return true;
-      if (["OFF", "FALSE", "NO", "0"].includes(value)) return false;
-      return fallback;
-    }
-
-    function resolveCommand(command) {
-      if (typeof command === "string") return command;
-      if (command && command.sample && sampleCommands[command.sample]) return sampleCommands[command.sample];
-      return "";
-    }
-
-    function programCommands(program) {
-      return (program.commands || []).map(resolveCommand).filter(Boolean);
-    }
-
-    function programForTarget(target) {
-      const normalized = String(target || "").trim();
-      if (!normalized || normalized === "all") return null;
-      return programCatalog.find(program => (
-        normalized === program.target ||
-        normalized === program.output ||
-        normalized.endsWith(`/${program.target}`) ||
-        normalized.endsWith(`/${program.output}`) ||
-        program.output.endsWith(`/${normalized}`)
-      )) || null;
-    }
-
-    function selectedProgram() {
-      const select = document.getElementById("programSelect");
-      return programCatalog.find(program => program.id === select.value) || programCatalog[0];
-    }
-
-    function activeProgram(ctx) {
-      return programForTarget(ctx.build.target) || selectedProgram();
-    }
-
-    function programStatus(program, ctx) {
-      return program.enabledWhen(ctx)
-        ? "当前 CMake 变量会生成这个目标"
-        : "当前 CMake 变量可能跳过这个目标，需要调整配置后重新生成";
-    }
-
-    function programToTargetFact(program) {
-      const firstCommand = programCommands(program)[0] || "按目标 DAG 编译源文件并链接产物";
-      return {
-        name: program.target,
-        match: target => programForTarget(target) === program,
-        lookup: program.ninjaSummary,
-        command: firstCommand,
-        source: program.cmakeFile,
-        program
-      };
-    }
-
-    function makeContext() {
-      const cmake = parseCMake(document.getElementById("cmakeCommand").value);
-      const build = parseBuild(document.getElementById("buildCommand").value);
-      const vars = cmake.vars;
-      const headersOnly = boolFromVars(vars, "CUTLASS_ENABLE_HEADERS_ONLY", false);
-      const sycl = boolFromVars(vars, "CUTLASS_ENABLE_SYCL", false);
-      const tests = boolFromVars(vars, "CUTLASS_ENABLE_TESTS", !headersOnly);
-      const examples = boolFromVars(vars, "CUTLASS_ENABLE_EXAMPLES", !headersOnly);
-      const tools = boolFromVars(vars, "CUTLASS_ENABLE_TOOLS", !headersOnly);
-      const library = boolFromVars(vars, "CUTLASS_ENABLE_LIBRARY", !headersOnly);
-      const profiler = boolFromVars(vars, "CUTLASS_ENABLE_PROFILER", library);
-      const benchmarks = boolFromVars(vars, "CUTLASS_ENABLE_BENCHMARKS", true);
-      const dpcppTarget = vars.DPCPP_SYCL_TARGET || "";
-      const syclInfo = classifySyclTarget(dpcppTarget, sycl);
-      return {
-        cmake,
-        build,
-        vars,
-        headersOnly,
-        sycl,
-        tests,
-        examples,
-        tools,
-        library,
-        profiler,
-        benchmarks,
-        buildType: vars.CMAKE_BUILD_TYPE || repo.buildType,
-        exportCompileCommands: boolFromVars(vars, "CMAKE_EXPORT_COMPILE_COMMANDS", false),
-        dpcppTarget,
-        ...syclInfo
-      };
-    }
-
-    function classifySyclTarget(target, sycl) {
-      const intelTargets = new Set(["intel_gpu_pvc", "spir64", "intel_gpu_bmg_g21", "intel_gpu_bmg_g31", "bmg", "pvc"]);
-      if (!sycl) return { syclBackend: "CUDA", syclError: "" };
-      const list = target.split(",").map(item => item.trim()).filter(Boolean);
-      const hasNvidia = list.includes("nvptx64-nvidia-cuda");
-      const intel = list.filter(item => intelTargets.has(item));
-      const invalid = list.filter(item => item !== "nvptx64-nvidia-cuda" && !intelTargets.has(item));
-      if (!list.length) return { syclBackend: "未知", syclError: "SYCL 已开启，但 DPCPP_SYCL_TARGET 为空。CMakeLists.txt 会报 Both SYCL_NVIDIA_TARGET and SYCL_INTEL_TARGET are unset." };
-      if (invalid.length) return { syclBackend: "非法", syclError: `目标 ${invalid.join(", ")} 不在允许列表中，CMake 会 FATAL_ERROR。` };
-      if (hasNvidia && intel.length) return { syclBackend: "冲突", syclError: "同时包含 NVIDIA 和 Intel SYCL 目标，CMake 会 FATAL_ERROR：Only one is allowed." };
-      if (hasNvidia) return { syclBackend: "SYCL NVIDIA", syclError: "" };
-      return { syclBackend: "SYCL Intel", syclError: "" };
-    }
-
-    function matchedTarget(ctx) {
-      const program = programForTarget(ctx.build.target);
-      if (program) return programToTargetFact(program);
-      return targetFacts.find(item => item.match(ctx.build.target)) || targetFacts[0];
-    }
-
-    function setView(name) {
-      document.querySelectorAll(".tab").forEach(button => {
-        const active = button.dataset.view === name;
-        button.setAttribute("aria-selected", active ? "true" : "false");
-      });
-      document.querySelectorAll(".view").forEach(view => {
-        view.classList.toggle("active", view.id === `view-${name}`);
-      });
-    }
-
-    function renderParsed(ctx) {
-      const vars = Object.entries(ctx.vars)
-        .map(([key, value]) => `<span class="chip">${escapeHtml(key)}=${escapeHtml(value)}</span>`)
-        .join("");
-      const program = selectedProgram();
-      document.getElementById("parsedList").innerHTML = [
-        kv("Source dir", ctx.cmake.sourceDir),
-        kv("Build dir", displayBuildDir(ctx.cmake.buildDir)),
-        kv("Generator", ctx.cmake.generator),
-        kv("Build tool", ctx.build.tool),
-        kv("Target", ctx.build.target),
-        kv("Selected program", program.target),
-        kv("Jobs", ctx.build.jobs || "(默认)"),
-        `<div class="chip-list">${vars || '<span class="small-note">没有 -D cache 变量</span>'}</div>`
-      ].join("");
-    }
-
-    function kv(key, value) {
-      return `<div class="kv"><div class="key">${escapeHtml(key)}</div><div class="value">${escapeHtml(value)}</div></div>`;
-    }
-
-    function buildFilePath(ctx, file) {
-      return ctx.cmake.buildDir === "." ? file : `${ctx.cmake.buildDir}/${file}`;
-    }
-
-    function runtimeBuildFilePath(ctx, file) {
-      return ctx.build.buildDir === "." ? file : `${ctx.build.buildDir}/${file}`;
-    }
-
-    function cwdNote(ctx) {
-      return ctx.build.buildDir === "."
-        ? "当前工作目录就是 build/"
-        : `当前从源码目录通过 -C ${ctx.build.buildDir} 进入构建目录`;
-    }
-
-    function displayBuildDir(dir) {
-      return dir === "." ? ". (build/ 当前目录)" : dir;
-    }
-
-    function renderChips(ctx) {
-      const chips = [
-        ["CUTLASS_ENABLE_SYCL", ctx.sycl],
-        ["HEADERS_ONLY", ctx.headersOnly],
-        ["TOOLS", ctx.tools],
-        ["LIBRARY", ctx.library],
-        ["TESTS", ctx.tests],
-        ["EXAMPLES", ctx.examples],
-        ["BENCHMARKS", ctx.benchmarks]
-      ].map(([name, enabled]) => `<span class="chip ${enabled ? "on" : "off"}">${name}:${enabled ? "ON" : "OFF"}</span>`);
-      document.getElementById("branchChips").innerHTML = chips.join("");
-    }
-
-    function renderMetrics(ctx) {
-      const target = matchedTarget(ctx);
-      const program = selectedProgram();
-      const items = [
-        ["配置路线", ctx.sycl ? ctx.syclBackend : "CUDA"],
-        ["构建目录", displayBuildDir(ctx.cmake.buildDir)],
-        ["Ninja 目标", ctx.build.target],
-        ["指定程序", program.target || target.name]
-      ];
-      document.getElementById("metrics").innerHTML = items.map(([label, value]) => (
-        `<div class="metric"><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></div>`
-      )).join("");
-    }
-
-    function renderPhaseFlow(ctx) {
-      const phases = [
-        ["1", "Configure", `cmake 读取 ${ctx.cmake.sourceDir}/CMakeLists.txt，写入 ${buildFilePath(ctx, "CMakeCache.txt")}。`, ""],
-        ["2", "Generate", `CMake 把 target 图翻译成 ${buildFilePath(ctx, "build.ninja")} 和 ${buildFilePath(ctx, "CMakeFiles/rules.ninja")}。`, repo.rulesNinjaPresent ? "" : "warning"],
-        ["3", "Choose Target", `${ctx.build.tool} 选择目标 ${ctx.build.target}，没有目标时等价 all。`, ""],
-        ["4", "Expand DAG", "Ninja 展开 phony、object、link、custom command 的依赖边。", ""],
-        ["5", "Run Commands", ctx.build.verbose ? "verbose 模式会打印完整命令行。" : "默认只显示 DESC，实际命令仍在规则里。", ""],
-        ["6", "Artifacts", "生成 .o、.a、可执行文件、CTest 文件或 install/package 产物。", ""]
-      ];
-      document.getElementById("phaseFlow").innerHTML = phases.map(([no, title, text, cls]) => `
-        <div class="flow-step ${cls}">
-          <div class="step-no">${escapeHtml(no)}</div>
-          <h3>${escapeHtml(title)}</h3>
-          <p>${escapeHtml(text)}</p>
-        </div>
-      `).join("");
-    }
-
-    function renderOverview(ctx) {
-      const target = matchedTarget(ctx);
-      const program = selectedProgram();
-      const programEnabled = program.enabledWhen(ctx);
-      const targetSummary = target.program ? target.program.ninjaSummary : `${target.lookup}。它最终可能执行：${target.command}`;
-      const warnings = [];
-      if (ctx.syclError) warnings.push(ctx.syclError);
-      if (!programEnabled) warnings.push(`所选程序 ${program.target} 在当前 CMake 开关下可能不会生成。`);
-      if (!repo.rulesNinjaPresent && (ctx.build.buildDir === "." || ctx.build.buildDir === "build")) warnings.push("当前 build 目录缺 CMakeFiles/rules.ninja，Ninja 会在读取 build.ninja 第 35 行 include 时失败。");
-      if (ctx.sycl && ctx.examples && ctx.syclBackend === "SYCL Intel") warnings.push("SYCL Intel examples 会进入 examples/00_bmg_gemm 等 BMG/Xe 子目录。");
-      if (!ctx.sycl && ctx.examples) warnings.push("注意：这个 examples/CMakeLists.txt 在非 SYCL 模式下只打印提示，不构建 examples。");
-
-      const warningHtml = warnings.map(text => `
-        <div class="callout ${text.includes("失败") || text.includes("FATAL") || text.includes("缺") ? "red" : "amber"}">
-          <h3><span class="icon">!</span> 分支提示</h3>
-          <p>${escapeHtml(text)}</p>
-        </div>
-      `).join("");
-
-      document.getElementById("mainExplanation").innerHTML = `
-        <div class="callout teal">
-          <h3><span class="icon">C</span> 这条 CMake 命令会做什么</h3>
-          <p>默认你已经在 <code>build/</code> 目录里。它会以 <code>${escapeHtml(ctx.cmake.sourceDir)}</code> 为源码目录、<code>${escapeHtml(ctx.cmake.buildDir)}</code> 为构建目录，用 <code>${escapeHtml(ctx.cmake.generator)}</code> 生成器配置项目。关键 cache 变量会影响 <code>CMakeLists.txt</code> 里的 <code>if()</code>、<code>option()</code> 和 <code>add_subdirectory()</code>。</p>
-        </div>
-        <div class="callout violet">
-          <h3><span class="icon">P</span> 指定程序视角</h3>
-          <p>当前下拉框选择 <code>${escapeHtml(program.target)}</code>，产物是 <code>${escapeHtml(program.output)}</code>。点击“编译所选”会把构建命令切成 <code>${escapeHtml(buildProgramCommand(ctx, program, true))}</code>，然后你可以在“指定程序 / Ninja / 终端命令”里看它的完整路径。</p>
-        </div>
-        <div class="callout green">
-          <h3><span class="icon">N</span> 这条构建命令会做什么</h3>
-          <p>Ninja 会查找目标 <code>${escapeHtml(ctx.build.target)}</code>。当前匹配为 <code>${escapeHtml(target.name)}</code>：${escapeHtml(targetSummary)}</p>
-        </div>
-        ${warningHtml}
-      `;
-    }
-
-    function renderCMake(ctx) {
-      document.getElementById("cmakeTimeline").innerHTML = cmakeSteps.map((step, index) => {
-        const active = step.active(ctx);
-        return `
-          <div class="timeline-item ${active ? "active" : ""}">
-            <div class="timeline-index">${index + 1}</div>
-            <div class="timeline-copy">
-              <h3>${escapeHtml(step.title)} <a class="line-ref" href="${escapeHtml(step.ref.split(":")[0])}">${escapeHtml(step.ref)}</a></h3>
-              <p>${escapeHtml(step.text(ctx))}</p>
-            </div>
+      <div class="view active" id="view-overview">
+        <div class="metric-grid" id="metrics"></div>
+        <div class="flow" id="phaseFlow"></div>
+        <div class="split">
+          <div class="stack" id="mainExplanation"></div>
+          <div class="stack">
+            <div class="callout amber"><h3>当前 build 目录状态</h3><p>默认假设你已 <code>cd build</code>。build.ninja 存在但缺少 CMakeFiles/rules.ninja，直接 ninja 会在读取规则阶段失败。</p></div>
+            <div class="callout teal"><h3>一句话模型</h3><p>CMake 是配置器：读 CMakeLists.txt 把变量和目标翻译成 Ninja 文件。Ninja 是执行器：按 build.ninja 的依赖图只运行缺失或过期的命令。</p></div>
+            <div class="callout green"><h3>想看真实命令</h3><p>用 <code>ninja -v</code> 或 <code>cmake --build . --verbose</code>。"终端命令"视图展示了仓库已生成过的样本命令。</p></div>
           </div>
-        `;
-      }).join("");
-
-      const branchClass = ctx.syclError ? "callout red" : "callout violet";
-      const branch = ctx.sycl
-        ? [
-            `<h3><span class="icon">S</span> SYCL 分支决策</h3>`,
-            `<p><code>CUTLASS_ENABLE_SYCL=ON</code> 后，CMake 会设置 <code>CMAKE_MODULE_PATH=cmake</code>，解析 <code>DPCPP_SYCL_TARGET</code>，调用 <code>find_package(DPCPP)</code>，再 include <code>SYCL.cmake</code>。${escapeHtml(ctx.syclError || `当前推断后端：${ctx.syclBackend}`)}</p>`
-          ].join("")
-        : [
-            `<h3><span class="icon">C</span> CUDA 分支决策</h3>`,
-            `<p><code>CUTLASS_ENABLE_SYCL</code> 为 OFF，所以会 include <code>CUDA.cmake</code>，之后根据 CUDA 版本计算 <code>CUTLASS_NVCC_ARCHS_SUPPORTED</code> 和 NVCC flags。当前 compile_commands 里能看到 <code>nvcc</code> 的 <code>--generate-code</code> 列表。</p>`
-          ].join("");
-      const branchEl = document.getElementById("branchDecision");
-      branchEl.className = branchClass;
-      branchEl.innerHTML = branch;
-
-      const dirRows = directoryFlowRows(ctx);
-      document.getElementById("directoryFlow").innerHTML = `
-        <h3><span class="icon">D</span> 根 CMakeLists 会读哪些子目录</h3>
-        <p>CMake configure 阶段从根 <code>CMakeLists.txt</code> 开始执行。它不会自动扫描所有目录，只会进入被 <code>add_subdirectory()</code> 显式加入的目录；每个子目录的 <code>CMakeLists.txt</code> 又可以继续加入自己的子目录。</p>
-        <div class="chip-list">${dirRows.map(row => `<span class="chip ${row.active ? "on" : "off"}">${escapeHtml(row.text)}</span>`).join("")}</div>
-      `;
-
-      document.getElementById("targetRegistration").innerHTML = `
-        <h3><span class="icon">T</span> target 什么时候进入 Ninja</h3>
-        <p>当子目录里的 <code>add_executable()</code>、<code>add_library()</code>、<code>add_custom_target()</code> 或本仓库封装的 <code>cutlass_add_executable()</code> 被执行时，CMake 先把它登记成内部 target。Generate 阶段再把这些 target 写成 <code>build.ninja</code> 里的边。之后你在 <code>build/</code> 里运行 <code>ninja TARGET</code>，Ninja 只是从已有 <code>build.ninja</code> 中选这个 target，不会再读取任何 <code>CMakeLists.txt</code>。</p>
-      `;
-
-      const files = [
-        ["CMakeCache.txt", "保存 -D 变量、编译器、生成器和 find_package 结果。"],
-        ["build.ninja", "Ninja 入口，保存目标边和变量，并 include rules.ninja。"],
-        ["CMakeFiles/rules.ninja", "保存 CXX_COMPILER、CUDA_COMPILER、链接器等规则模板。"],
-        ["compile_commands.json", "当 CMAKE_EXPORT_COMPILE_COMMANDS=ON 时生成，每个源文件一条完整编译命令。"],
-        ["include/cutlass/version_extended.h", "configure_file() 生成的版本头。"],
-        ["CTestTestfile.cmake", "CTest 和自定义测试目标使用。"]
-      ];
-      document.getElementById("generatedFiles").innerHTML = `
-        <h3><span class="icon">F</span> 配置后生成的关键文件</h3>
-        <div class="chip-list">${files.map(([file]) => `<span class="chip">${escapeHtml(buildFilePath(ctx, file))}</span>`).join("")}</div>
-        <p>${files.map(([file, desc]) => `<code>${escapeHtml(file)}</code>：${escapeHtml(desc)}`).join(" ")}</p>
-      `;
-
-      document.getElementById("cmakePseudo").textContent = buildPseudoCMake(ctx);
-    }
-
-    function buildPseudoCMake(ctx) {
-      const program = selectedProgram();
-      const lines = [
-        "# 根据你的命令推导出的 CMake 流程",
-        "# 默认工作目录：build/",
-        `source_dir = ${ctx.cmake.sourceDir}`,
-        `binary_dir = ${displayBuildDir(ctx.cmake.buildDir)}`,
-        `generator = ${ctx.cmake.generator}`,
-        "",
-        "read CMakeLists.txt",
-        "read include/cutlass/version.h -> project(CUTLASS VERSION ... LANGUAGES CXX)",
-        ctx.sycl ? "if CUTLASS_ENABLE_SYCL: validate DPCPP_SYCL_TARGET; find_package(DPCPP); include(SYCL.cmake)" : "if NOT CUTLASS_ENABLE_SYCL: include(CUDA.cmake); configure CUDA/NVCC flags",
-        "set CMAKE_CXX_STANDARD 17; find_package(Python3)",
-        "include(customConfigs.cmake)",
-        ctx.headersOnly ? "CUTLASS_ENABLE_HEADERS_ONLY=ON -> examples/tools/library/tests initial OFF" : "headers-only OFF -> examples/tools/library initial ON; top-level tests ON",
-        "add_library(CUTLASS INTERFACE); target_include_directories(CUTLASS ...)",
-        ctx.tests ? "include(CTest); maybe fetch/include googletest; add_subdirectory(test)" : "tests disabled -> skip add_subdirectory(test)",
-        ctx.tools ? "add_subdirectory(tools)" : "tools disabled",
-        ctx.examples ? "add_subdirectory(examples)" : "examples disabled",
-        ctx.benchmarks ? "include(cmake/googlebenchmark.cmake); add_subdirectory(benchmarks)" : "benchmarks disabled",
-        "",
-        "# 子目录继续执行自己的 CMakeLists",
-        ctx.tools ? "tools/CMakeLists.txt -> util, library, profiler when enabled" : "tools skipped, so profiler/library tool targets are unavailable",
-        ctx.examples && ctx.sycl ? "examples/CMakeLists.txt -> foreach 00_bmg_gemm/... add_subdirectory(...)" : "examples/CMakeLists.txt -> SYCL OFF, prints message and does not add example targets",
-        ctx.benchmarks ? "benchmarks/CMakeLists.txt -> foreach SUBDIR add_subdirectory(...); gemm creates CUDA or SYCL benchmark target" : "benchmarks skipped",
-        "",
-        `# 你指定的程序：${program.target}`,
-        `${program.cmakeFile} -> ${program.output}`,
-        program.enabledWhen(ctx) ? "this target should be generated in this configuration" : "this target may be skipped by the current CMake options",
-        "write build.ninja, CMakeCache.txt, cmake_install.cmake, package config files"
-      ];
-      return lines.join("\n");
-    }
-
-    function directoryFlowRows(ctx) {
-      const rows = [
-        { active: true, text: "root CMakeLists.txt" },
-        { active: ctx.tools, text: "CMakeLists.txt:1253 -> tools/" },
-        { active: ctx.tools && ctx.library, text: "tools/CMakeLists.txt -> library/" },
-        { active: ctx.tools && ctx.profiler && !ctx.sycl, text: "tools/CMakeLists.txt -> profiler/" },
-        { active: ctx.examples, text: "CMakeLists.txt:1260 -> examples/" },
-        { active: ctx.examples && ctx.sycl, text: "examples/CMakeLists.txt -> 00_bmg_gemm/..." },
-        { active: ctx.tests, text: "CMakeLists.txt:1265 -> test/" },
-        { active: ctx.benchmarks, text: "CMakeLists.txt:1280 -> benchmarks/" },
-        { active: ctx.benchmarks, text: "benchmarks/CMakeLists.txt -> gemm/" }
-      ];
-      return rows;
-    }
-
-    function compactList(items) {
-      if (!items.length) return "(none)";
-      if (items.length <= 2) return items.join(" + ");
-      return `${items[0]} + ${items[1]} + ...`;
-    }
-
-    function ruleNameForProgram(program) {
-      if (program.kind.includes("shared")) return `CXX_SHARED_LIBRARY_LINKER__${program.target}_Debug`;
-      if (program.kind.includes("module")) return `CUDA_MODULE_LIBRARY_LINKER__${program.target}_Debug`;
-      if (program.kind.includes("SYCL")) return `CXX_EXECUTABLE_LINKER__${program.target}_Debug`;
-      return `CXX_EXECUTABLE_LINKER__${program.target}_Debug`;
-    }
-
-    function programDagRows(program) {
-      return [
-        [program.target, `phony -> ${program.output}`],
-        [program.output, ruleNameForProgram(program)],
-        [ruleNameForProgram(program), compactList(program.objectFiles)],
-        ["object files", compactList(program.sourceFiles)],
-        ["CMake declaration", program.cmakeFile]
-      ];
-    }
-
-    function configureHintForProgram(program, ctx) {
-      if (program.id === "00_bmg_gemm") {
-        return `cd build && cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_SYCL=ON -DDPCPP_SYCL_TARGET=intel_gpu_bmg_g21 -DCMAKE_BUILD_TYPE=${ctx.buildType}`;
-      }
-      if (program.id === "cutlass_profiler") {
-        return `cd build && cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_TOOLS=ON -DCUTLASS_ENABLE_LIBRARY=ON -DCUTLASS_ENABLE_PROFILER=ON -DCMAKE_BUILD_TYPE=${ctx.buildType}`;
-      }
-      if (program.id === "cutlass_benchmarks_gemm_cuda") {
-        return `cd build && cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_BENCHMARKS=ON -DCMAKE_BUILD_TYPE=${ctx.buildType}`;
-      }
-      if (program.id === "test_self_contained_includes") {
-        return `cd build && cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_TESTS=ON -DCMAKE_BUILD_TYPE=${ctx.buildType}`;
-      }
-      return `cd build && cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_LIBRARY=ON -DCMAKE_BUILD_TYPE=${ctx.buildType}`;
-    }
-
-    function buildProgramCommand(ctx, program, verbose = ctx.build.verbose) {
-      const parts = ["ninja"];
-      if (ctx.build.buildDir && ctx.build.buildDir !== ".") parts.push("-C", ctx.build.buildDir);
-      if (ctx.build.jobs) parts.push("-j", ctx.build.jobs);
-      if (verbose) parts.push("-v");
-      parts.push(program.target);
-      return parts.join(" ");
-    }
-
-    function renderDag(elementId, rows) {
-      document.getElementById(elementId).innerHTML = rows.map(([left, right]) => `
-        <div class="dag-row">
-          <div class="dag-node">${escapeHtml(left)}</div>
-          <div class="dag-arrow">-&gt;</div>
-          <div class="dag-node">${escapeHtml(right)}</div>
         </div>
-      `).join("");
-    }
+      </div>
 
-    function renderProgram(ctx) {
-      const program = selectedProgram();
-      const generated = program.enabledWhen(ctx);
-      const buildProgram = programForTarget(ctx.build.target);
-      const commands = programCommands(program);
-      const buildHint = buildProgramCommand(ctx, program, true);
-      const statusClass = generated ? "on" : "off";
-      const activeNote = buildProgram === program
-        ? "当前构建命令已经指向这个程序。"
-        : `当前构建命令仍在构建 ${ctx.build.target}，点击“编译所选”会切换到这个程序。`;
-
-      document.getElementById("programSummary").innerHTML = `
-        <h3>${escapeHtml(program.label)}</h3>
-        <p><code>${escapeHtml(program.target)}</code> 是 Ninja 入口目标，最终产物是 <code>${escapeHtml(program.output)}</code>。${escapeHtml(activeNote)}</p>
-        <div class="chip-list">
-          <span class="chip">${escapeHtml(program.kind)}</span>
-          <span class="chip ${statusClass}">${escapeHtml(programStatus(program, ctx))}</span>
-        </div>
-      `;
-
-      document.getElementById("programFacts").innerHTML = [
-        kv("CMake 声明", program.cmakeFile),
-        kv("Ninja target", program.target),
-        kv("输出产物", program.output),
-        kv("规则名", ruleNameForProgram(program)),
-        kv("源文件", compactList(program.sourceFiles)),
-        kv("对象文件", compactList(program.objectFiles))
-      ].join("");
-
-      renderDag("programDag", programDagRows(program));
-
-      const cmakeClass = generated ? "callout teal" : "callout amber";
-      const cmakeHint = generated
-        ? "这次 configure/generate 后，CMake 会把它写进 build.ninja。"
-        : `这次配置可能不会生成它。可先重新配置：${configureHintForProgram(program, ctx)}`;
-      const programCmake = document.getElementById("programCmake");
-      programCmake.className = cmakeClass;
-      programCmake.innerHTML = `
-        <h3><span class="icon">C</span> CMakeLists 怎么走到它</h3>
-        <p>${escapeHtml(program.cmakeSummary)} ${escapeHtml(cmakeHint)}</p>
-      `;
-
-      document.getElementById("programNinja").innerHTML = `
-        <h3><span class="icon">N</span> Ninja 怎么展开它</h3>
-        <p>${escapeHtml(program.ninjaSummary)} 真实执行时，Ninja 只会运行缺失或比输入更旧的边；已经是最新的对象文件不会重编。</p>
-      `;
-
-      const lines = [
-        "# 推荐你在终端运行",
-        "cd build",
-        buildHint,
-        `cmake --build . --target ${program.target} --verbose`,
-        "",
-        "# Ninja 读取阶段",
-        `read ${runtimeBuildFilePath(ctx, "build.ninja")}`,
-        `include ${runtimeBuildFilePath(ctx, "CMakeFiles/rules.ninja")}`
-      ];
-      if (!repo.rulesNinjaPresent && (ctx.build.buildDir === "." || ctx.build.buildDir === "build")) {
-        lines.push("# 当前 build 目录缺 rules.ninja，所以会先在这里失败");
-        lines.push("ninja: error: build.ninja:35: loading 'CMakeFiles/rules.ninja': No such file or directory");
-      }
-      lines.push("");
-      lines.push("# rules.ninja 存在且目标过期时，会执行的典型命令");
-      lines.push(...commands);
-      document.getElementById("programCommands").textContent = lines.join("\n");
-    }
-
-    function renderNinja(ctx) {
-      const target = matchedTarget(ctx);
-      const rows = buildDagRows(ctx, target);
-      renderDag("dagView", rows);
-
-      const program = target.program;
-      document.getElementById("ninjaFiles").innerHTML = program
-        ? `
-          <h3><span class="icon">N</span> 当前程序的 Ninja 边</h3>
-          <p><code>${escapeHtml(program.target)}</code> 通常是 phony 入口，指向 <code>${escapeHtml(program.output)}</code>。真实输出边使用 <code>${escapeHtml(ruleNameForProgram(program))}</code>，输入是一组对象文件和链接库。</p>
-        `
-        : `
-          <h3><span class="icon">N</span> Ninja 文件之间的关系</h3>
-          <p><code>build.ninja</code> 是入口；第 35 行 <code>include CMakeFiles/rules.ninja</code> 会加载真正的编译/链接规则。目标边里写的是规则名和输入，完整命令模板在 <code>rules.ninja</code>。当前仓库缺这个文件，所以 Ninja 无法完成加载。</p>
-        `;
-
-      const snippet = program ? program.ninjaSnippet.join("\n")
-        : target.name === "test" ? snippets.test
-        : target.name === "test_all" ? snippets.testAll
-        : target.name === "onemkl_project" ? snippets.onemkl
-        : target.name === "gtest" ? snippets.object
-        : target.name === "cutlass_library_objs" ? snippets.object
-        : snippets.ninjaHeader;
-      document.getElementById("ninjaSnippet").textContent = snippet;
-    }
-
-    function buildDagRows(ctx, target) {
-      if (target.program) return programDagRows(target.program);
-      if (target.name === "test") {
-        return [
-          ["test", "CMakeFiles/test.util"],
-          ["CMakeFiles/test.util", "CUSTOM_COMMAND"],
-          ["CUSTOM_COMMAND", sampleCommands.ctest]
-        ];
-      }
-      if (target.name === "test_all") {
-        return [
-          ["test_all", "examples/test_examples"],
-          ["test_all", "test/unit/test_unit"],
-          ["test_all", "tools/profiler/test_profiler*"],
-          ["leaf targets", "compile/link needed test binaries, then run custom test targets"]
-        ];
-      }
-      if (target.name === "onemkl_project") {
-        return [
-          ["onemkl_project", "stamp mkdir/download/patch/configure/build/install"],
-          ["configure", "cmake -GNinja oneMKL source"],
-          ["build", "cmake --build ."],
-          ["install", "cmake --build . --target install"]
-        ];
-      }
-      if (target.name === "install") {
-        return [
-          ["install", "CMakeFiles/install.util"],
-          ["CMakeFiles/install.util", "cmake -P cmake_install.cmake"],
-          ["install rules", "headers, libraries, package config files"]
-        ];
-      }
-      if (target.name === "gtest") {
-        return [
-          ["lib/libgtest.a", "gtest-all.cc.o"],
-          ["gtest-all.cc.o", "CXX_COMPILER__gtest_Debug"],
-          ["CXX rule", "/usr/bin/g++ ... -c gtest-all.cc"]
-        ];
-      }
-      if (target.name === "cutlass_library_objs") {
-        return [
-          ["cutlass_library_objs", "handle.cu.o + manifest.cpp.o + generated/*.o"],
-          ["handle.cu.o", "CUDA_COMPILER__cutlass_library_objs_Debug"],
-          ["manifest.cpp.o", "CXX_COMPILER__cutlass_library_objs_Debug"]
-        ];
-      }
-      return [
-        [ctx.build.target || "all", "phony or real target in build.ninja"],
-        ["dependencies", "object files, libraries, custom commands"],
-        ["rules", "CXX/CUDA compiler, linker, archiver commands"]
-      ];
-    }
-
-    function renderTerminal(ctx) {
-      const target = matchedTarget(ctx);
-      const program = target.program;
-      const narrative = [];
-      narrative.push(`
-          <div class="callout teal">
-            <h3><span class="icon">$</span> Ninja 执行模型</h3>
-          <p>${escapeHtml(cwdNote(ctx))}。运行 <code>${escapeHtml(ctx.build.command)}</code> 后，Ninja 会先读取 <code>${escapeHtml(runtimeBuildFilePath(ctx, "build.ninja"))}</code>，再加载 <code>${escapeHtml(runtimeBuildFilePath(ctx, "CMakeFiles/rules.ninja"))}</code>。随后它查找目标 <code>${escapeHtml(ctx.build.target)}</code>，展开依赖，最后执行过期边的命令。</p>
+      <div class="view" id="view-cmake">
+        <div class="split">
+          <div class="timeline" id="cmakeTimeline"></div>
+          <div class="stack">
+            <div class="callout violet" id="branchDecision"></div>
+            <div class="callout teal" id="directoryFlow"></div>
+            <div class="callout green" id="targetRegistration"></div>
+            <div class="callout" id="generatedFiles"></div>
+            <pre class="code-light" id="cmakePseudo"></pre>
           </div>
-      `);
-      if (!repo.rulesNinjaPresent && (ctx.build.buildDir === "." || ctx.build.buildDir === "build")) {
-        narrative.push(`
-          <div class="callout red">
-            <h3><span class="icon">!</span> 当前会先失败在加载阶段</h3>
-            <p>在 <code>build/</code> 中实际运行 <code>ninja -t targets</code> 会报错：<code>build.ninja:35: loading 'CMakeFiles/rules.ninja': No such file or directory</code>。重新配置一次 CMake 通常会补齐这个文件。</p>
+        </div>
+      </div>
+
+      <div class="view" id="view-program">
+        <div class="split">
+          <div class="stack">
+            <div class="program-card" id="programSummary"></div>
+            <div class="program-grid" id="programFacts"></div>
+            <div class="dag" id="programDag"></div>
           </div>
-        `);
-      }
-      narrative.push(`
-        <div class="callout green">
-          <h3><span class="icon">R</span> 匹配到的目标行为</h3>
-          <p><code>${escapeHtml(target.name)}</code>：${escapeHtml(program ? program.ninjaSummary : target.command)}。来源：<code>${escapeHtml(target.source)}</code>。</p>
+          <div class="stack">
+            <div class="callout teal" id="programCmake"></div>
+            <div class="callout green" id="programNinja"></div>
+            <pre id="programCommands"></pre>
+          </div>
         </div>
-      `);
-      document.getElementById("terminalNarrative").innerHTML = narrative.join("");
-      document.getElementById("terminalCommands").textContent = buildTerminalCommands(ctx, target);
-    }
+      </div>
 
-    function buildTerminalCommands(ctx, target) {
-      const lines = [];
-      lines.push(`# 你输入的构建命令`);
-      lines.push(ctx.build.command);
-      lines.push("");
-      lines.push("# Ninja 读取阶段");
-      lines.push(`read ${runtimeBuildFilePath(ctx, "build.ninja")}`);
-      lines.push(`include ${runtimeBuildFilePath(ctx, "CMakeFiles/rules.ninja")}`);
-      if (!repo.rulesNinjaPresent && (ctx.build.buildDir === "." || ctx.build.buildDir === "build")) {
-        lines.push("# 当前仓库状态：这里会失败，因为 rules.ninja 缺失");
-        lines.push("ninja: error: build.ninja:35: loading 'CMakeFiles/rules.ninja': No such file or directory");
-        lines.push("");
-        lines.push("# 下面是 rules.ninja 存在时，对应目标会执行的典型命令");
-      }
-      lines.push("");
-
-      if (target.program) {
-        lines.push(`# CMake 目标：${target.program.cmakeFile}`);
-        lines.push(`# Ninja 入口：${target.program.target} -> ${target.program.output}`);
-        lines.push("");
-        lines.push(...programCommands(target.program));
-      } else if (target.name === "test") {
-        lines.push(sampleCommands.ctest);
-      } else if (target.name === "rebuild_cache") {
-        lines.push(sampleCommands.rebuild);
-      } else if (target.name === "install") {
-        lines.push(sampleCommands.install);
-      } else if (target.name === "package") {
-        lines.push("cd /home/zeke/data/project/sycl-tla/build && /usr/bin/cpack --config ./CPackConfig.cmake");
-      } else if (target.name === "onemkl_project") {
-        lines.push(sampleCommands.onemklConfigure);
-        lines.push(sampleCommands.onemklBuild);
-        lines.push(sampleCommands.onemklInstall);
-      } else if (target.name === "gtest") {
-        lines.push(sampleCommands.gtest);
-        lines.push("/usr/bin/ar qc lib/libgtest.a _deps/googletest-build/googletest/CMakeFiles/gtest.dir/src/gtest-all.cc.o");
-        lines.push("/usr/bin/ranlib lib/libgtest.a");
-      } else if (target.name === "cutlass_library_objs") {
-        lines.push(sampleCommands.manifest);
-        lines.push(sampleCommands.nvccShort);
-      } else if (target.name === "test_all") {
-        lines.push("# test_all 是 phony 汇总目标，本身不编译。它会触发依赖目标：");
-        lines.push("build examples/test_examples ...");
-        lines.push("build test/unit/test_unit ...");
-        lines.push("build tools/profiler/test_profiler* ...");
-        lines.push("");
-        lines.push("# 依赖目标里常见的真实命令样本：");
-        lines.push(sampleCommands.gtest);
-        lines.push(sampleCommands.nvccShort);
-      } else {
-        lines.push("# all 或未知目标会按 DAG 找到所有过期边。典型命令：");
-        lines.push(sampleCommands.gtest);
-        lines.push(sampleCommands.manifest);
-        lines.push(sampleCommands.nvccShort);
-      }
-      return lines.join("\n");
-    }
-
-    function setProgramByTarget(target) {
-      const program = programForTarget(target);
-      if (program) document.getElementById("programSelect").value = program.id;
-    }
-
-    function renderTargets(ctx) {
-      const combinedTargets = [
-        ...programCatalog.map(programToTargetFact),
-        ...targetFacts
-      ];
-      document.getElementById("targetMap").innerHTML = combinedTargets.slice(0, 12).map(item => `
-        <div class="target-card">
-          <h3>${escapeHtml(item.name)}</h3>
-          <p>${escapeHtml(item.lookup)}</p>
-          <button type="button" data-target="${escapeHtml(item.name)}"><span class="icon">></span> 使用</button>
+      <div class="view" id="view-ninja">
+        <div class="split">
+          <div class="stack">
+            <div class="callout teal"><h3>Ninja DAG</h3><p><code>build target: rule inputs || order-only-deps</code> 是核心格式。Ninja 先展开目标依赖，再根据时间戳决定每个边是否需要执行。</p></div>
+            <div class="dag" id="dagView"></div>
+          </div>
+          <div class="stack">
+            <div class="callout" id="ninjaFiles"></div>
+            <pre id="ninjaSnippet"></pre>
+          </div>
         </div>
-      `).join("");
-      document.querySelectorAll("[data-target]").forEach(button => {
-        button.addEventListener("click", () => {
-          const target = button.dataset.target === "all" ? "" : ` ${button.dataset.target}`;
-          const ctxNow = makeContext();
-          const prefix = ctxNow.build.buildDir === "." ? "ninja" : `ninja -C ${ctxNow.build.buildDir}`;
-          document.getElementById("buildCommand").value = `${prefix}${target}`;
-          setProgramByTarget(button.dataset.target);
-          analyze();
-          setView(programForTarget(button.dataset.target) ? "program" : "terminal");
-        });
-      });
+      </div>
 
-      document.getElementById("targetTable").innerHTML = combinedTargets.map(item => `
-        <tr>
-          <td><code>${escapeHtml(item.name)}</code></td>
-          <td>${escapeHtml(item.lookup)}</td>
-          <td><code>${escapeHtml(item.command)}</code></td>
-          <td><code>${escapeHtml(item.source)}</code></td>
-        </tr>
-      `).join("");
-    }
+      <div class="view" id="view-terminal">
+        <div class="split">
+          <div class="stack" id="terminalNarrative"></div>
+          <div class="stack">
+            <div class="callout amber"><h3>Ninja 默认不打印完整命令</h3><p>不加 <code>-v</code> 时通常只显示描述。加 <code>-v</code> 后会打印编译器、链接器的完整命令行。</p></div>
+            <pre id="terminalCommands"></pre>
+          </div>
+        </div>
+      </div>
 
-    function populateProgramSelect() {
-      const select = document.getElementById("programSelect");
-      select.innerHTML = programCatalog.map(program => (
-        `<option value="${escapeHtml(program.id)}">${escapeHtml(program.target)} - ${escapeHtml(program.label)}</option>`
-      )).join("");
-    }
+      <div class="view" id="view-targets">
+        <div class="target-map" id="targetMap"></div>
+        <div class="table-wrap"><table><thead><tr><th>输入目标</th><th>Ninja 会先找什么</th><th>可能执行的命令</th><th>来自哪里</th></tr></thead><tbody id="targetTable"></tbody></table></div>
+      </div>
+    </div>
+  </section>
+</div>
+<p class="footer-note">本页是静态 HTML，不会执行本机命令。它根据当前仓库的 CMakeLists.txt、build/build.ninja 和 build/compile_commands.json 摘要来解释流程。</p>
+</main>
+</div>
 
-    function setBuildCommandToProgram(program) {
-      const ctx = makeContext();
-      document.getElementById("buildCommand").value = buildProgramCommand(ctx, program, true);
-    }
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const kv = (k,v) => `<div class="kv"><div class="key">${esc(k)}</div><div class="value">${esc(v)}</div></div>`;
 
-    function syncProgramFromBuildTarget(ctx) {
-      const program = programForTarget(ctx.build.target);
-      if (program) document.getElementById("programSelect").value = program.id;
-    }
+const DEFAULT_CMAKE = "cmake -S .. -B . -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON";
+const DEFAULT_BUILD = "ninja test_all";
 
-    function analyze() {
-      const ctx = makeContext();
-      syncProgramFromBuildTarget(ctx);
-      renderParsed(ctx);
-      renderChips(ctx);
-      renderMetrics(ctx);
-      renderPhaseFlow(ctx);
-      renderOverview(ctx);
-      renderCMake(ctx);
-      renderProgram(ctx);
-      renderNinja(ctx);
-      renderTerminal(ctx);
-      renderTargets(ctx);
-    }
+const repo = {
+  source:"/home/zeke/data/project/sycl-tla", build:"/home/zeke/data/project/sycl-tla/build",
+  generator:"Ninja", buildType:"Debug", compileCommands:136574, rulesNinjaPresent:false
+};
 
-    document.getElementById("cmakeCommand").value = DEFAULT_CMAKE;
-    document.getElementById("buildCommand").value = DEFAULT_BUILD;
-    populateProgramSelect();
+const presets = {
+  current:{cmake:DEFAULT_CMAKE, build:"ninja test_all", program:"cutlass_profiler"},
+  syclIntel:{cmake:"cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_SYCL=ON -DDPCPP_SYCL_TARGET=intel_gpu_bmg_g21 -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON", build:"ninja cutlass_examples -v", program:"00_bmg_gemm"},
+  criDiag:{cmake:"cmake .. -G Ninja -DCUTLASS_ENABLE_SYCL=ON -DPCPP_SYCL_TARGET=intel_gpu_cri -DCUTLASS_ENABLE_BENCHMARKS=ON -DCUTLASS_SYCL_PROFILING_ENABLED=ON -DCUTLASS_TEST_FOR_CRI=ON", build:"ninja cutlass_benchmarks_gemm_sycl -v", program:"cutlass_benchmarks_gemm_sycl"},
+  headers:{cmake:"cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_HEADERS_ONLY=ON -DCMAKE_BUILD_TYPE=Release", build:"ninja install", program:"cutlass_library"},
+  fast:{cmake:"cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_TESTS=OFF -DCUTLASS_ENABLE_BENCHMARKS=OFF -DCUTLASS_ENABLE_PROFILER=OFF -DCMAKE_BUILD_TYPE=Debug", build:"ninja", program:"cutlass_library"}
+};
 
-    document.getElementById("analyzeBtn").addEventListener("click", analyze);
-    document.getElementById("resetBtn").addEventListener("click", () => {
-      document.getElementById("cmakeCommand").value = DEFAULT_CMAKE;
-      document.getElementById("buildCommand").value = DEFAULT_BUILD;
-      document.getElementById("programSelect").value = "cutlass_profiler";
-      analyze();
-    });
-    document.getElementById("swapTargetBtn").addEventListener("click", () => {
-      const ctx = makeContext();
-      const prefix = ctx.build.buildDir === "." ? "ninja" : `ninja -C ${ctx.build.buildDir}`;
-      document.getElementById("buildCommand").value = `${prefix} test_all`;
-      analyze();
-    });
-    document.getElementById("verboseBtn").addEventListener("click", () => {
-      const buildEl = document.getElementById("buildCommand");
-      if (!/\s-v(\s|$)|--verbose/.test(buildEl.value)) {
-        buildEl.value = buildEl.value.trim() + " -v";
-      }
-      analyze();
-      setView("terminal");
-    });
-    document.getElementById("programBuildBtn").addEventListener("click", () => {
-      setBuildCommandToProgram(selectedProgram());
-      analyze();
-      setView("program");
-    });
-    document.getElementById("programSelect").addEventListener("change", () => {
-      setBuildCommandToProgram(selectedProgram());
-      analyze();
-      setView("program");
-    });
+const programs = [
+  {id:"cutlass_profiler",label:"cutlass_profiler 可执行程序",kind:"executable",target:"cutlass_profiler",output:"tools/profiler/cutlass_profiler",cmakeFile:"tools/profiler/CMakeLists.txt:65",
+   cmakeSummary:"tools/profiler/CMakeLists.txt 调用 cutlass_add_executable(cutlass_profiler ...)，链接 cutlass_lib、tools_util、cudart、cuda_driver。",
+   sourceFiles:["tools/profiler/src/main.cpp","tools/profiler/src/cutlass_profiler.cu"],objectFiles:["tools/profiler/CMakeFiles/cutlass_profiler.dir/src/main.cpp.o","tools/profiler/CMakeFiles/cutlass_profiler.dir/src/cutlass_profiler.cu.o"],
+   ninjaSummary:"phony cutlass_profiler → tools/profiler/cutlass_profiler，编译 C++/CUDA 对象后 CXX_EXECUTABLE_LINKER 链接。",
+   ninjaSnippet:["build cutlass_profiler: phony tools/profiler/cutlass_profiler","","build tools/profiler/cutlass_profiler: CXX_EXECUTABLE_LINKER__cutlass_profiler_Debug \\","  tools/profiler/CMakeFiles/cutlass_profiler.dir/src/main.cpp.o \\","  tools/profiler/CMakeFiles/cutlass_profiler.dir/src/cutlass_profiler.cu.o ... | tools/library/libcutlass.debug.so","  LINK_LIBRARIES = ... tools/library/libcutlass.debug.so ... -lcudart -lcuda"],
+   commands:["/usr/bin/g++ -I.../include ... -g -fPIE -std=c++17 -o tools/profiler/CMakeFiles/cutlass_profiler.dir/src/main.cpp.o -c .../tools/profiler/src/main.cpp","/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -I.../include ... -std=c++17 -x cu -c .../tools/profiler/src/cutlass_profiler.cu -o .../cutlass_profiler.cu.o","/usr/bin/g++ -g .../*.o -o tools/profiler/cutlass_profiler -Wl,-rpath,... tools/library/libcutlass.debug.so -lcudart -lcuda"],
+   enabledWhen:c=>c.tools&&c.profiler&&!c.sycl},
+  {id:"cutlass_library",label:"cutlass_library 动态库",kind:"shared library",target:"cutlass_library",output:"tools/library/libcutlass.debug.so",cmakeFile:"tools/library/CMakeLists.txt:91",
+   cmakeSummary:"tools/library/CMakeLists.txt 的 cutlass_add_cutlass_library() 先创建 cutlass_library_objs 对象库，再链接为 libcutlass.debug.so 和 .a。",
+   sourceFiles:["tools/library/src/handle.cu","tools/library/src/manifest.cpp","build/tools/library/generated/*"],objectFiles:["tools/library/CMakeFiles/cutlass_library_objs.dir/src/handle.cu.o","tools/library/CMakeFiles/cutlass_library_objs.dir/src/manifest.cpp.o"],
+   ninjaSummary:"phony cutlass_library → libcutlass.debug.so。CXX_SHARED_LIBRARY_LINKER 链接对象库产物和生成的 kernel 库。",
+   ninjaSnippet:["build cutlass_library: phony tools/library/libcutlass.debug.so","","build tools/library/libcutlass.debug.so: CXX_SHARED_LIBRARY_LINKER__cutlass_library_Debug \\","  tools/library/CMakeFiles/cutlass_library_objs.dir/src/handle.cu.o \\","  tools/library/CMakeFiles/cutlass_library_objs.dir/src/manifest.cpp.o \\","  tools/library/CMakeFiles/cutlass_library_objs.dir/generated/gemm/all_gemm_operations.cu.o ..."],
+   commands:[{sample:"manifest"},{sample:"nvccShort"},"/usr/bin/g++ -fPIC -g -shared -Wl,-soname,libcutlass.debug.so -o tools/library/libcutlass.debug.so .../*.o ... -lcudadevrt -lcudart"],
+   enabledWhen:c=>c.tools&&c.library},
+  {id:"cutlass_benchmarks_gemm_cuda",label:"GEMM CUDA benchmark",kind:"executable",target:"cutlass_benchmarks_gemm_cuda",output:"benchmarks/gemm/cutlass_benchmarks_gemm_cuda",cmakeFile:"benchmarks/gemm/CMakeLists.txt:59",
+   cmakeSummary:"benchmarks/gemm/CMakeLists.txt 在非 SYCL 分支调用 cutlass_benchmark_add_executable，链接 googlebenchmark。",
+   sourceFiles:["benchmarks/gemm/main.cu"],objectFiles:["benchmarks/gemm/CMakeFiles/cutlass_benchmarks_gemm_cuda.dir/main.cu.o"],
+   ninjaSummary:"phony → benchmarks/gemm/cutlass_benchmarks_gemm_cuda，编译 main.cu 后链接 libbenchmark.a 和 CUDA 库。",
+   ninjaSnippet:["build cutlass_benchmarks_gemm_cuda: phony benchmarks/gemm/cutlass_benchmarks_gemm_cuda","","build benchmarks/gemm/cutlass_benchmarks_gemm_cuda: CXX_EXECUTABLE_LINKER__cutlass_benchmarks_gemm_cuda_Debug \\","  benchmarks/gemm/CMakeFiles/cutlass_benchmarks_gemm_cuda.dir/main.cu.o | _deps/googlebenchmark-build/src/libbenchmark.a"],
+   commands:["/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -DBENCHMARK_STATIC_DEFINE -I.../include ... -std=c++17 -x cu -c .../benchmarks/gemm/main.cu -o .../main.cu.o","/usr/bin/g++ -g .../main.cu.o -o benchmarks/gemm/cutlass_benchmarks_gemm_cuda _deps/googlebenchmark-build/src/libbenchmark.a -lcuda -lcudart"],
+   enabledWhen:c=>c.benchmarks&&!c.sycl},
+  {id:"cutlass_benchmarks_gemm_sycl",label:"GEMM SYCL benchmark",kind:"SYCL executable",target:"cutlass_benchmarks_gemm_sycl",output:"benchmarks/gemm/cutlass_benchmarks_gemm_sycl",cmakeFile:"benchmarks/gemm/CMakeLists.txt:35",
+   cmakeSummary:"benchmarks/gemm/CMakeLists.txt 在 CUTLASS_ENABLE_SYCL=ON 时调用 cutlass_benchmark_add_executable。SYCL_INTEL_TARGET 时使用 CONFIG_FILE_INTEL_SMALL。",
+   sourceFiles:["benchmarks/gemm/main.cpp"],objectFiles:["benchmarks/gemm/CMakeFiles/cutlass_benchmarks_gemm_sycl.dir/main.cpp.o"],
+   ninjaSummary:"SYCL 配置下编译 main.cpp，链接 benchmark、CUTLASS、SYCL/oneMKL 相关库。",
+   ninjaSnippet:["if(CUTLASS_ENABLE_SYCL)","  cutlass_benchmark_add_executable(cutlass_benchmarks_gemm_sycl main.cpp ...)","","# build.ninja 出现类似：","build cutlass_benchmarks_gemm_sycl: phony benchmarks/gemm/cutlass_benchmarks_gemm_sycl"],
+   commands:["icpx -fsycl -fsycl-targets=spir64_gen ... -c .../benchmarks/gemm/main.cpp -o .../main.cpp.o","icpx -fsycl .../main.cpp.o -o benchmarks/gemm/cutlass_benchmarks_gemm_sycl ... -lonemkl"],
+   enabledWhen:c=>c.benchmarks&&c.sycl&&!c.syclError},
+  {id:"test_self_contained_includes",label:"self-contained includes 检查库",kind:"module library",target:"test_self_contained_includes",output:"test/self_contained_includes/libtest_self_contained_includes.so",cmakeFile:"test/self_contained_includes/CMakeLists.txt:277",
+   cmakeSummary:"test/self_contained_includes/CMakeLists.txt 为每个 header 生成 .cu 文件，再 cutlass_add_library(MODULE ...)。",
+   sourceFiles:["build/test/self_contained_includes/cutlass%array.h.cu","build/test/self_contained_includes/cute%*.cu"],objectFiles:["test/self_contained_includes/CMakeFiles/test_self_contained_includes.dir/cutlass%array.h.cu.o"],
+   ninjaSummary:"Ninja 编译大量自动生成的 header 包装 .cu 文件，CUDA_MODULE_LIBRARY_LINKER 链接成模块库。",
+   ninjaSnippet:["build test_self_contained_includes: phony test/self_contained_includes/libtest_self_contained_includes.so","","build test/self_contained_includes/libtest_self_contained_includes.so: CUDA_MODULE_LIBRARY_LINKER__test_self_contained_includes_Debug \\","  test/self_contained_includes/CMakeFiles/test_self_contained_includes.dir/cutlass%array.h.cu.o ..."],
+   commands:["/usr/local/cuda/bin/nvcc ... -std=c++17 -x cu -c .../cutlass%array.h.cu -o .../cutlass%array.h.cu.o","/usr/local/cuda/bin/nvcc -shared -o test/self_contained_includes/libtest_self_contained_includes.so .../*.o -lcudadevrt -lcudart_static -lrt -lpthread -ldl"],
+   enabledWhen:c=>c.tests&&!c.sycl},
+  {id:"00_bmg_gemm",label:"00_bmg_gemm SYCL 示例",kind:"SYCL executable",target:"00_bmg_gemm",output:"examples/00_bmg_gemm/00_bmg_gemm",cmakeFile:"examples/00_bmg_gemm/CMakeLists.txt:34",
+   cmakeSummary:"examples/00_bmg_gemm/CMakeLists.txt 调用 cutlass_example_add_executable。只有 CUTLASS_ENABLE_SYCL=ON 时 examples/CMakeLists.txt 才会 add_subdirectory。",
+   sourceFiles:["examples/00_bmg_gemm/00_bmg_gemm.cpp"],objectFiles:["examples/00_bmg_gemm/CMakeFiles/00_bmg_gemm.dir/00_bmg_gemm.cpp.o"],
+   ninjaSummary:"SYCL 配置中编译 00_bmg_gemm.cpp，链接 CUTLASS、tools util、oneMKL 和 SYCL 运行库。当前 build.ninja 是 CUDA 配置，无此边。",
+   ninjaSnippet:["if(CUTLASS_ENABLE_SYCL)","  add_subdirectory(00_bmg_gemm)","","# 重新配置后 Ninja 出现：","build 00_bmg_gemm: phony examples/00_bmg_gemm/00_bmg_gemm"],
+   commands:["icpx -fsycl -fsycl-targets=spir64_gen ... -c examples/00_bmg_gemm/00_bmg_gemm.cpp -o .../00_bmg_gemm.cpp.o","icpx -fsycl .../00_bmg_gemm.cpp.o -o examples/00_bmg_gemm/00_bmg_gemm ... -lonemkl"],
+   enabledWhen:c=>c.sycl&&c.examples}
+];
 
-    document.querySelectorAll("[data-preset]").forEach(button => {
-      button.addEventListener("click", () => {
-        const preset = presets[button.dataset.preset];
-        document.getElementById("cmakeCommand").value = preset.cmake;
-        document.getElementById("buildCommand").value = preset.build;
-        if (preset.program) document.getElementById("programSelect").value = preset.program;
-        analyze();
-      });
-    });
+const cmakeSteps = [
+  {title:"入口和最低版本",ref:"CMakeLists.txt:29",active:()=>true,
+   text:c=>c.sycl?"CUTLASS_ENABLE_SYCL=ON 时要求 CMake 3.22，并把 GTest/Benchmark 头文件按 SYSTEM include。":"CUTLASS_ENABLE_SYCL 未开启时要求 CMake 3.19，设置 CMP0112 策略。"},
+  {title:"读取 CUTLASS 版本并 project()",ref:"CMakeLists.txt:62",active:()=>true,
+   text:()=>"读取 include/cutlass/version.h 的宏，随后 project(CUTLASS ... LANGUAGES CXX)，决定编译器、平台和缓存变量。"},
+  {title:"识别宿主编译器",ref:"CMakeLists.txt:78",active:()=>true,
+   text:()=>"根据 CMAKE_CXX_COMPILER_ID 设置 CUTLASS_GNU_HOST_COMPILE、CUTLASS_CLANG_HOST_COMPILE 等。"},
+  {title:"选择 CUDA 或 SYCL 路线",ref:"CMakeLists.txt:90",active:()=>true,
+   text:c=>c.sycl?"跳过 CUDA.cmake，进入 SYCL option、DPCPP_SYCL_TARGET 校验、find_package(DPCPP) 和 include(SYCL.cmake)。":"执行 include(CUDA.cmake)，用 CUDA_VERSION 决定 NVCC 架构、PTX/CUBIN 和 flags。"},
+  {title:"SYCL 目标列表校验",ref:"CMakeLists.txt:118",active:c=>c.sycl,
+   text:c=>{if(!c.sycl)return"未开启 SYCL。";if("PCPP_SYCL_TARGET"in c.vars&&!("DPCPP_SYCL_TARGET"in c.vars))return"传入了 PCPP_SYCL_TARGET 但仓库读取 DPCPP_SYCL_TARGET，校验值为空，会报 Both ... unset。";if(c.syclError)return c.syclError;return`DPCPP_SYCL_TARGET=${c.dpcppTarget||"(空)"} 拆成列表，只允许 Intel 或 nvptx64-nvidia-cuda，不能同时。`;}},
+  {title:"通用标准和外部依赖",ref:"CMakeLists.txt:196",active:()=>true,
+   text:()=>"设置 C++17/CUDA17，查找 Python3，include(customConfigs.cmake)，非 headers-only 时 include(cmake/onemkl.cmake)。"},
+  {title:"功能开关写入 cache",ref:"CMakeLists.txt:226",active:()=>true,
+   text:c=>c.headersOnly?"CUTLASS_ENABLE_HEADERS_ONLY=ON 把 examples/tools/library/tests 初始值改成 OFF。":"默认打开 examples、tools、library；顶层 project 默认打开 tests。profiler 跟随 library。"},
+  {title:"架构和编译选项函数",ref:"CMakeLists.txt:733",active:()=>true,
+   text:c=>c.sycl?"SYCL.cmake 重定义 cutlass_add_executable，.cu 当 CXX 源处理。":"cutlass_apply_cuda_gencode_flags 设置 CUDA_ARCHITECTURES，cutlass_apply_standard_compile_options 注入 NVCC flags。"},
+  {title:"核心接口库 CUTLASS",ref:"CMakeLists.txt:825",active:()=>true,
+   text:()=>"创建 INTERFACE 库 CUTLASS，挂 include/cutlass、build/include 和 CUDA toolkit include，生成 version_extended.h。"},
+  {title:"测试和第三方库",ref:"CMakeLists.txt:927",active:c=>c.tests,
+   text:()=>"include(CTest)、enable_testing；打开 GTest 时 include(cmake/googletest.cmake)，处理 cuBLAS/cuDNN 选项。"},
+  {title:"进入子目录生成目标",ref:"CMakeLists.txt:1253",active:()=>true,
+   text:c=>{const p=[];if(c.tools)p.push("tools");if(c.examples)p.push("examples");if(c.tests)p.push("test");if(c.benchmarks)p.push("benchmarks");return p.length?`add_subdirectory(${p.join(",")})。各子目录继续 add_library/add_executable。`:p.length?"只有核心接口库和 install 规则。":"";}},
+  {title:"安装和包配置",ref:"CMakeLists.txt:1308",active:()=>true,
+   text:()=>"生成 NvidiaCutlassConfig.cmake、版本文件和 install/export 规则，Ninja 的 install 目标调用 cmake -P cmake_install.cmake。"}
+];
 
-    document.querySelectorAll(".tab").forEach(button => {
-      button.addEventListener("click", () => setView(button.dataset.view));
-    });
+const targetFacts = [
+  {name:"all",match:t=>t==="all"||t==="",lookup:"默认目标，展开 build.ninja 的 all 子图",command:"编译过期对象、归档库、链接可执行文件、自定义命令",source:"CMake 目标图整体"},
+  {name:"test",match:t=>t==="test",lookup:"build CMakeFiles/test.util: CUSTOM_COMMAND",command:"cd build && /usr/bin/ctest --force-new-ctest-process",source:"build/build.ninja:251"},
+  {name:"test_all",match:t=>t==="test_all",lookup:"phony 目标，依赖 examples/test_examples、test/unit/test_unit、profiler 测试",command:"先构建依赖的测试二进制，再运行对应 custom test target",source:"build/build.ninja:221"},
+  {name:"rebuild_cache",match:t=>t==="rebuild_cache",lookup:"build CMakeFiles/rebuild_cache.util: CUSTOM_COMMAND",command:"cd build && /usr/bin/cmake --regenerate-during-build -S... -B...",source:"build/build.ninja:274"},
+  {name:"install",match:t=>t==="install"||t==="install/local"||t==="install/strip",lookup:"install 相关 phony 目标",command:"cd build && /usr/bin/cmake -P cmake_install.cmake",source:"build/build.ninja:292"},
+  {name:"package",match:t=>t==="package"||t==="package_source",lookup:"CPack custom command",command:"cd build && /usr/bin/cpack --config ./CPackConfig.cmake",source:"build/build.ninja:227"},
+  {name:"onemkl_project",match:t=>t.includes("onemkl"),lookup:"ExternalProject phony 和 stamp 文件",command:"git clone/configure/build/install oneMKL，touch stamp",source:"build/build.ninja:334"},
+  {name:"gtest",match:t=>t.includes("gtest")||t.includes("gmock"),lookup:"CXX object → static library",command:"/usr/bin/g++ -c gtest-all.cc; /usr/bin/ar qc lib/libgtest.a ...",source:"build/build.ninja:913"},
+  {name:"cutlass_library_objs",match:t=>t.includes("cutlass_library"),lookup:"OBJECT_LIBRARY target cutlass_library_objs",command:"nvcc/g++ 编译 tools/library/src 和 generated/* 为 .o",source:"tools/library/CMakeLists.txt:91"},
+  {name:"cutlass_examples",match:t=>t.includes("example")||t.includes("cutlass_examples"),lookup:"examples/CMakeLists.txt 里的 custom target 和示例 executable",command:"SYCL 模式 add_sycl_to_target/add_onemkl_to_target；非 SYCL 模式提示不构建",source:"examples/CMakeLists.txt:33"}
+];
 
-    ["cmakeCommand", "buildCommand"].forEach(id => {
-      document.getElementById(id).addEventListener("input", analyze);
-    });
+const sampleCommands = {
+  gtest:"/usr/bin/g++ -I.../include -I.../googletest-src/googletest/include -DCUTLASS_VERSIONS_GENERATED -g -fPIC -std=c++17 -o .../gtest.dir/src/gtest-all.cc.o -c .../gtest-all.cc",
+  manifest:"/usr/bin/g++ -I.../include -I.../tools/library/include -I.../tools/util/include -isystem /usr/local/cuda/include -DCUTLASS_VERSIONS_GENERATED -g -fPIC -std=c++17 -o .../manifest.cpp.o -c .../manifest.cpp",
+  nvccShort:"/usr/local/cuda/bin/nvcc -forward-unknown-to-host-compiler -I.../include ... -DCUTLASS_ENABLE_TENSOR_CORE_MMA=1 --expt-relaxed-constexpr -std=c++17 -x cu -c .../handle.cu -o .../handle.cu.o",
+  ctest:"cd /home/zeke/data/project/sycl-tla/build && /usr/bin/ctest --force-new-ctest-process",
+  rebuild:"cd /home/zeke/data/project/sycl-tla/build && /usr/bin/cmake --regenerate-during-build -S... -B...",
+  install:"cd /home/zeke/data/project/sycl-tla/build && /usr/bin/cmake -P cmake_install.cmake",
+  onemklConfigure:"cd .../onemkl_project-build && /usr/bin/cmake -DCMAKE_C_COMPILER=/usr/bin/gcc -DCMAKE_CXX_COMPILER=/usr/bin/g++ -DCMAKE_GENERATOR=Ninja -DTARGET_DOMAINS=rng -GNinja .../onemkl_project",
+  onemklBuild:"cd .../onemkl_project-build && /usr/bin/cmake --build .",
+  onemklInstall:"cd .../onemkl_project-build && /usr/bin/cmake --build . --target install"
+};
 
-    analyze();
-  </script>
+// ── Parsing ────────────────────────────────────
+function tokenize(cmd){return(cmd.match(/"([^"\\]|\\.)*"|'([^'\\]|\\.)*'|\S+/g)||[]).map(t=>t.replace(/^["']|["']$/g,''));}
+function parseDefines(tokens){const v={};tokens.forEach((t,i)=>{let item=t;if(item==="-D"&&tokens[i+1])item=`-D${tokens[i+1]}`;if(!item.startsWith("-D"))return;const body=item.slice(2),eq=body.indexOf("=");v[eq===-1?body:body.slice(0,eq)]=eq===-1?"ON":body.slice(eq+1);});return v;}
+
+function parseCMake(cmd){const tokens=tokenize(cmd),vars=parseDefines(tokens);let src="..",build=".",gen="";let mode="configure",hasSrc=false;
+  tokens.forEach((t,i)=>{if(t==="--build"){mode="build";if(tokens[i+1])build=tokens[i+1];}if(t==="-S"&&tokens[i+1]){src=tokens[i+1];hasSrc=true;}if(t.startsWith("-S")&&t.length>2){src=t.slice(2);hasSrc=true;}if(t==="-B"&&tokens[i+1])build=tokens[i+1];if(t.startsWith("-B")&&t.length>2)build=t.slice(2);if(t==="-G"&&tokens[i+1])gen=tokens[i+1];if(t.startsWith("-G")&&t.length>2)gen=t.slice(2);});
+  if(!hasSrc&&mode==="configure")for(let i=1;i<tokens.length;i++){const t=tokens[i],p=tokens[i-1];if(["-S","-B","-G","-D","--build","--install","--open","-C","-U"].includes(p))continue;if(t.startsWith("-"))continue;src=t;break;}
+  return{command:cmd,tokens,vars,sourceDir:src,buildDir:build,generator:gen||"(默认)",mode};}
+
+function parseBuild(cmd){const tokens=tokenize(cmd);let tool=tokens[0]||"ninja",build=".",target="all",jobs="",verbose=false,targets=[];
+  if(tool==="cmake"&&tokens.includes("--build")){const bi=tokens.indexOf("--build");if(tokens[bi+1])build=tokens[bi+1];tokens.forEach((t,i)=>{if((t==="--target"||t==="-t")&&tokens[i+1])target=tokens[i+1];if(t==="--verbose"||t==="-v")verbose=true;if(t==="-j"&&tokens[i+1])jobs=tokens[i+1];if(t.startsWith("-j")&&t.length>2)jobs=t.slice(2);});tool="cmake --build";}
+  else{tokens.forEach((t,i)=>{if(t==="-C"&&tokens[i+1])build=tokens[i+1];if(t==="-v")verbose=true;if(t==="-j"&&tokens[i+1])jobs=tokens[i+1];if(t.startsWith("-j")&&t.length>2)jobs=t.slice(2);});for(let i=1;i<tokens.length;i++){const t=tokens[i];if(tokens[i-1]==="-C"||tokens[i-1]==="-j"||t.startsWith("-"))continue;targets.push(t);}if(targets.length)target=targets[0];}
+  return{command:cmd,tokens,tool,buildDir:build,target,jobs,verbose};}
+
+function boolFrom(vars,key,fb){if(!(key in vars))return fb;const v=String(vars[key]).trim().toUpperCase();return["ON","TRUE","YES","1"].includes(v)?true:["OFF","FALSE","NO","0"].includes(v)?false:fb;}
+
+function classifySycl(target,sycl){const its=new Set(["intel_gpu_pvc","spir64","intel_gpu_bmg_g21","intel_gpu_bmg_g31","bmg","pvc"]);if(!sycl)return{syclBackend:"CUDA",syclError:""};const list=target.split(",").map(s=>s.trim()).filter(Boolean),hasNv=list.includes("nvptx64-nvidia-cuda"),itl=list.filter(s=>its.has(s)),inv=list.filter(s=>s!=="nvptx64-nvidia-cuda"&&!its.has(s));if(!list.length)return{syclBackend:"未知",syclError:"SYCL 已开启但 DPCPP_SYCL_TARGET 为空，CMake 报 Both ... unset。"};if(inv.length)return{syclBackend:"非法",syclError:`目标 ${inv.join(",")} 不在允许列表中，CMake FATAL_ERROR。`};if(hasNv&&itl.length)return{syclBackend:"冲突",syclError:"同时包含 NVIDIA 和 Intel 目标，CMake FATAL_ERROR。"};if(hasNv)return{syclBackend:"SYCL NVIDIA",syclError:""};return{syclBackend:"SYCL Intel",syclError:""};}
+
+// ── Context ────────────────────────────────────
+function makeContext(){const cm=parseCMake($("cmakeCommand").value),b=parseBuild($("buildCommand").value),v=cm.vars,ho=boolFrom(v,"CUTLASS_ENABLE_HEADERS_ONLY",false),sy=boolFrom(v,"CUTLASS_ENABLE_SYCL",false),ts=boolFrom(v,"CUTLASS_ENABLE_TESTS",!ho),ex=boolFrom(v,"CUTLASS_ENABLE_EXAMPLES",!ho),to=boolFrom(v,"CUTLASS_ENABLE_TOOLS",!ho),lb=boolFrom(v,"CUTLASS_ENABLE_LIBRARY",!ho),pf=boolFrom(v,"CUTLASS_ENABLE_PROFILER",lb),bm=boolFrom(v,"CUTLASS_ENABLE_BENCHMARKS",true),dt=v.DPCPP_SYCL_TARGET||"",si=classifySycl(dt,sy);
+  return{cmake:cm,build:b,vars:v,headersOnly:ho,sycl:sy,tests:ts,examples:ex,tools:to,library:lb,profiler:pf,benchmarks:bm,buildType:v.CMAKE_BUILD_TYPE||repo.buildType,exportCompileCommands:boolFrom(v,"CMAKE_EXPORT_COMPILE_COMMANDS",false),dpcppTarget:dt,diagnostics:makeDiagnostics(v,si),...si};}
+
+function makeDiagnostics(vars,si){const d=[],ats=["intel_gpu_pvc","spir64","intel_gpu_bmg_g21","intel_gpu_bmg_g31","bmg","pvc"];
+  if("PCPP_SYCL_TARGET"in vars&&!("DPCPP_SYCL_TARGET"in vars)){d.push({level:"error",text:"你传入了 PCPP_SYCL_TARGET，但仓库读取 DPCPP_SYCL_TARGET。少了 D 时 CMake 认为 DPCPP_SYCL_TARGET 为空。"});const ms=String(vars.PCPP_SYCL_TARGET||"").split(",").map(s=>s.trim()).filter(Boolean).filter(s=>s!=="nvptx64-nvidia-cuda"&&!ats.includes(s));if(ms.length)d.push({level:"error",text:`即使修改变量名为 DPCPP_SYCL_TARGET，${ms.join(",")} 也不在允许列表中：${ats.join(",")} 或 nvptx64-nvidia-cuda。`});}
+  if(si.syclError)d.push({level:"error",text:si.syclError});
+  if("CUTLASS_TEST_FOR_CRI"in vars)d.push({level:"warning",text:"仓库里没有读取 CUTLASS_TEST_FOR_CRI 的 CMake 逻辑；它会进 CMakeCache 但不改变分支。"});
+  if(boolFrom(vars,"CUTLASS_SYCL_PROFILING_ENABLED",false))d.push({level:"info",text:"CUTLASS_SYCL_PROFILING_ENABLED=ON 会在 SYCL 分支里添加 PROFILE 编译宏。"});
+  if(boolFrom(vars,"CUTLASS_ENABLE_BENCHMARKS",true))d.push({level:"info",text:"CUTLASS_ENABLE_BENCHMARKS=ON 会让根 CMakeLists include googlebenchmark.cmake 并 add_subdirectory(benchmarks)。"});
+  return d;}
+
+// ── Helpers ────────────────────────────────────
+function selProgram(){return programs.find(p=>p.id===$("programSelect").value)||programs[0];}
+function progForTarget(t){const n=String(t||"").trim();if(!n||n==="all")return null;return programs.find(p=>n===p.target||n===p.output||n.endsWith(`/${p.target}`)||n.endsWith(`/${p.output}`)||p.output.endsWith(`/${n}`))||null;}
+function progStatus(p,c){return p.enabledWhen(c)?"当前 CMake 变量会生成这个目标":"当前 CMake 变量可能跳过这个目标";}
+function progRule(p){if(p.kind.includes("shared"))return`CXX_SHARED_LIBRARY_LINKER__${p.target}_Debug`;if(p.kind.includes("module"))return`CUDA_MODULE_LIBRARY_LINKER__${p.target}_Debug`;return`CXX_EXECUTABLE_LINKER__${p.target}_Debug`;}
+function progDagRows(p){return[[p.target,`phony -> ${p.output}`],[p.output,progRule(p)],[progRule(p),compact(p.objectFiles)],["object files",compact(p.sourceFiles)],["CMake 声明",p.cmakeFile]];}
+function compact(a){if(!a||!a.length)return"(none)";if(a.length<=2)return a.join(" + ");return`${a[0]} + ${a[1]} + ...`;}
+function progCmds(p){return(p.commands||[]).map(c=>typeof c==="string"?c:c.sample?sampleCommands[c.sample]:"").filter(Boolean);}
+function progToFact(p){return{name:p.target,match:t=>progForTarget(t)===p,lookup:p.ninjaSummary,command:progCmds(p)[0]||"按 DAG 编译源文件并链接",source:p.cmakeFile,program:p};}
+function matchedTarget(c){const p=progForTarget(c.build.target);if(p)return progToFact(p);return targetFacts.find(t=>t.match(c.build.target))||targetFacts[0];}
+function bp(c){return c.cmake.buildDir==="."?".":"build/"===c.cmake.buildDir.substring(0,6)?c.cmake.buildDir:`${c.cmake.buildDir}/`;}
+function rbp(c,f){return c.build.buildDir==="."?f:`${c.build.buildDir}/${f}`;}
+function cwdNote(c){return c.build.buildDir==="."?"当前工作目录就是 build/":`当前从源码目录通过 -C ${c.build.buildDir} 进入构建目录`;}
+function buildProgCmd(c,p,v=c.build.verbose){const a=["ninja"];if(c.build.buildDir&&c.build.buildDir!==".")a.push("-C",c.build.buildDir);if(c.build.jobs)a.push("-j",c.build.jobs);if(v)a.push("-v");a.push(p.target);return a.join(" ");}
+function cfgHint(p,c){if(p.id==="00_bmg_gemm")return`cd build && cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_SYCL=ON -DDPCPP_SYCL_TARGET=intel_gpu_bmg_g21 -DCMAKE_BUILD_TYPE=${c.buildType}`;if(p.id==="cutlass_profiler")return`cd build && cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_TOOLS=ON -DCUTLASS_ENABLE_LIBRARY=ON -DCUTLASS_ENABLE_PROFILER=ON -DCMAKE_BUILD_TYPE=${c.buildType}`;if(p.id==="cutlass_benchmarks_gemm_cuda")return`cd build && cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_BENCHMARKS=ON -DCMAKE_BUILD_TYPE=${c.buildType}`;return`cd build && cmake -S .. -B . -G Ninja -DCUTLASS_ENABLE_LIBRARY=ON -DCMAKE_BUILD_TYPE=${c.buildType}`;}
+
+function setView(name){document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",b.dataset.view===name?"true":"false"));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===`view-${name}`));}
+
+// ── Render functions ────────────────────────────
+function renderParsed(c){const p=selProgram();$("parsedList").innerHTML=[
+  kv("Source dir",c.cmake.sourceDir),kv("Build dir",c.cmake.buildDir==="."?". (build/ 当前目录)":c.cmake.buildDir),
+  kv("Generator",c.cmake.generator),kv("Build tool",c.build.tool),kv("Target",c.build.target),
+  kv("Selected program",p.target),kv("Jobs",c.build.jobs||"(默认)"),
+  `<div class="chip-list">${Object.entries(c.vars).map(([k,v])=>`<span class="chip">${esc(k)}=${esc(v)}</span>`).join("")||'<span class="small-note">没有 -D cache 变量</span>'}</div>`
+].join("");}
+
+function renderChips(c){const chips=[["CUTLASS_ENABLE_SYCL",c.sycl],["HEADERS_ONLY",c.headersOnly],["TOOLS",c.tools],["LIBRARY",c.library],["TESTS",c.tests],["EXAMPLES",c.examples],["BENCHMARKS",c.benchmarks]];$("branchChips").innerHTML=chips.map(([n,e])=>`<span class="chip ${e?"on":"off"}">${n}:${e?"ON":"OFF"}</span>`).join("");}
+
+function renderMetrics(c){const t=matchedTarget(c),p=selProgram();$("metrics").innerHTML=[
+  ["配置路线",c.sycl?c.syclBackend:"CUDA"],["构建目录",c.cmake.buildDir==="."?". (build/ 当前目录)":c.cmake.buildDir],
+  ["Ninja 目标",c.build.target],["指定程序",p.target||t.name]
+].map(([l,v])=>`<div class="metric"><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`).join("");}
+
+function renderOverview(c){const t=matchedTarget(c),p=selProgram(),pe=p.enabledWhen(c),ts=t.program?t.program.ninjaSummary:`${t.lookup}。最终可能执行：${t.command}`;
+  const w=[];c.diagnostics.forEach(d=>w.push(d.text));if(!pe)w.push(`所选程序 ${p.target} 在当前 CMake 开关下可能不会生成。`);
+  if(!repo.rulesNinjaPresent&&(c.build.buildDir==="."||c.build.buildDir==="build"))w.push("当前 build 目录缺 CMakeFiles/rules.ninja，Ninja 会在读取 build.ninja include 时失败。");
+  if(c.sycl&&c.examples&&c.syclBackend==="SYCL Intel")w.push("SYCL Intel examples 会进入 00_bmg_gemm 等 BMG/Xe 子目录。");
+  if(!c.sycl&&c.examples)w.push("注意：examples/CMakeLists.txt 在非 SYCL 模式下只打印提示，不构建 examples。");
+  $("mainExplanation").innerHTML=`
+    <div class="callout teal"><h3>这条 CMake 命令会做什么</h3><p>以 <code>${esc(c.cmake.sourceDir)}</code> 为源码目录、<code>${esc(c.cmake.buildDir)}</code> 为构建目录，用 <code>${esc(c.cmake.generator)}</code> 生成器配置项目。关键 cache 变量影响 CMakeLists.txt 里的 if/option 和 add_subdirectory。</p></div>
+    <div class="callout violet"><h3>指定程序视角</h3><p>当前选择 <code>${esc(p.target)}</code>，产物 <code>${esc(p.output)}</code>。点击"编译所选"会把构建命令切成 <code>${esc(buildProgCmd(c,p,true))}</code>。</p></div>
+    <div class="callout green"><h3>这条构建命令会做什么</h3><p>Ninja 查找目标 <code>${esc(c.build.target)}</code>，匹配为 <code>${esc(t.name)}</code>：${esc(ts)}</p></div>
+    ${w.map(t=>`<div class="callout ${t.includes("失败")||t.includes("FATAL")||t.includes("缺")?"red":"amber"}"><h3>分支提示</h3><p>${esc(t)}</p></div>`).join("")}`;
+}
+
+function renderCMake(c){$("cmakeTimeline").innerHTML=cmakeSteps.map((s,i)=>{
+  const a=s.active(c);return`<div class="timeline-item ${a?"active":""}"><div class="timeline-index">${i+1}</div><div class="timeline-copy"><h3>${esc(s.title)} <a class="line-ref" href="${esc(s.ref.split(":")[0])}">${esc(s.ref)}</a></h3><p>${esc(s.text(c))}</p></div></div>`;}).join("");
+
+  const be=$("branchDecision");be.className=c.syclError?"callout red":"callout violet";
+  be.innerHTML=c.sycl?`<h3>SYCL 分支决策</h3><p><code>CUTLASS_ENABLE_SYCL=ON</code> 后解析 DPCPP_SYCL_TARGET，调用 find_package(DPCPP)，include SYCL.cmake。${esc(c.syclError||`推断后端：${c.syclBackend}`)}</p>`:`<h3>CUDA 分支决策</h3><p>CUTLASS_ENABLE_SYCL 为 OFF，include CUDA.cmake，计算 CUTLASS_NVCC_ARCHS_SUPPORTED 和 NVCC flags。</p>`;
+
+  const dirs=[{a:true,t:"root CMakeLists.txt"},{a:c.tools,t:"→ tools/"},{a:c.tools&&c.library,t:"→ tools/library/"},{a:c.tools&&c.profiler&&!c.sycl,t:"→ tools/profiler/"},{a:c.examples,t:"→ examples/"},{a:c.examples&&c.sycl,t:"→ 00_bmg_gemm/..."},{a:c.tests,t:"→ test/"},{a:c.benchmarks,t:"→ benchmarks/"},{a:c.benchmarks,t:"→ benchmarks/gemm/"}];
+  const diag=c.diagnostics.length?`<h3>诊断</h3><p>${c.diagnostics.map(d=>esc(d.text)).join(" ")}</p>`:`<h3>诊断</h3><p>没有发现变量问题。</p>`;
+  $("directoryFlow").innerHTML=diag+`<hr><h3>根 CMakeLists 会读哪些子目录</h3><p>CMake configure 从根 CMakeLists.txt 开始，只进入 add_subdirectory() 显式加入的目录。</p><div class="chip-list">${dirs.map(r=>`<span class="chip ${r.a?"on":"off"}">${esc(r.t)}</span>`).join("")}</div>`;
+
+  $("targetRegistration").innerHTML=`<h3>target 什么时候进入 Ninja</h3><p>子目录里的 add_executable()、add_library()、add_custom_target() 执行时 CMake 先登记为内部 target。Generate 阶段再写成 build.ninja 里的边。之后 ninja TARGET 只从已有 build.ninja 选目标，不再读 CMakeLists.txt。</p>`;
+
+  const files=[["CMakeCache.txt","保存 -D 变量、编译器、生成器结果"],["build.ninja","Ninja 入口，保存目标边并 include rules.ninja"],["CMakeFiles/rules.ninja","CXX/CUDA 编译器和链接器规则模板"],["compile_commands.json","CMAKE_EXPORT_COMPILE_COMMANDS=ON 时生成"]];$("generatedFiles").innerHTML=`<h3>配置后生成的关键文件</h3><div class="chip-list">${files.map(([f])=>`<span class="chip">${esc(bp(c)+f)}</span>`).join("")}</div><p>${files.map(([f,d])=>`<code>${esc(f)}</code>：${esc(d)}`).join(" ")}</p>`;
+  $("cmakePseudo").textContent=[
+    "# 根据命令推导出的 CMake 流程","# 默认工作目录：build/",`source_dir = ${c.cmake.sourceDir}`,`binary_dir = ${c.cmake.buildDir}`,`generator = ${c.cmake.generator}`,"",
+    "read CMakeLists.txt","read include/cutlass/version.h -> project(CUTLASS VERSION ... LANGUAGES CXX)",
+    c.sycl?"if CUTLASS_ENABLE_SYCL: validate DPCPP_SYCL_TARGET; find_package(DPCPP); include(SYCL.cmake)":"if NOT CUTLASS_ENABLE_SYCL: include(CUDA.cmake)",
+    "set CMAKE_CXX_STANDARD 17; find_package(Python3)","include(customConfigs.cmake)",
+    c.headersOnly?"HEADERS_ONLY=ON -> examples/tools/library/tests OFF":"headers-only OFF -> examples/tools/library ON; top-level tests ON",
+    "add_library(CUTLASS INTERFACE)","CMakeLists.txt:1253: add_subdirectory(...)","write build.ninja, CMakeCache.txt, cmake_install.cmake, package config"
+  ].join("\n");}
+
+function renderProgram(c){const p=selProgram(),g=p.enabledWhen(c),bp=progForTarget(c.build.target),cmds=progCmds(p),bh=buildProgCmd(c,p,true),sc=g?"on":"off",an=bp===p?"当前构建命令已指向此程序。":`当前构建命令仍在构建 ${c.build.target}，点击"编译所选"切换。`;
+  $("programSummary").innerHTML=`<h3>${esc(p.label)}</h3><p><code>${esc(p.target)}</code> 是 Ninja 入口目标，最终产物 <code>${esc(p.output)}</code>。${esc(an)}</p><div class="chip-list"><span class="chip">${esc(p.kind)}</span><span class="chip ${sc}">${esc(progStatus(p,c))}</span></div>`;
+  $("programFacts").innerHTML=[kv("CMake 声明",p.cmakeFile),kv("Ninja target",p.target),kv("输出产物",p.output),kv("规则名",progRule(p)),kv("源文件",compact(p.sourceFiles)),kv("对象文件",compact(p.objectFiles))].join("");
+  renderDag("programDag",progDagRows(p));
+
+  const pc=$("programCmake");pc.className=g?"callout teal":"callout amber";
+  pc.innerHTML=`<h3>CMakeLists 怎么走到它</h3><p>${esc(p.cmakeSummary)} ${g?"这次 configure 后 CMake 会把它写进 build.ninja。":`这次配置可能不会生成它。可重新配置：${cfgHint(p,c)}`}</p>`;
+  $("programNinja").innerHTML=`<h3>Ninja 怎么展开它</h3><p>${esc(p.ninjaSummary)} 真实执行时 Ninja 只运行缺失或过期的边；已是最新的不会重编。</p>`;
+
+  const lines=["# 推荐终端命令","cd build",bh,`cmake --build . --target ${p.target} --verbose`,"","# Ninja 读取阶段",`read ${rbp(c,"build.ninja")}`,`include ${rbp(c,"CMakeFiles/rules.ninja")}`];
+  if(!repo.rulesNinjaPresent&&(c.build.buildDir==="."||c.build.buildDir==="build"))lines.push("# 当前缺 rules.ninja，会在此失败","ninja: error: build.ninja:35: loading 'CMakeFiles/rules.ninja': No such file");
+  lines.push("","# rules.ninja 存在且目标过期时的典型命令",...cmds);$("programCommands").textContent=lines.join("\n");}
+
+function renderNinja(c){const t=matchedTarget(c);renderDag("dagView",t.program?progDagRows(t.program):buildDagRows(c,t));
+  $("ninjaFiles").innerHTML=t.program?`<h3>当前程序的 Ninja 边</h3><p><code>${esc(t.program.target)}</code> 通常是 phony 入口，指向 <code>${esc(t.program.output)}</code>。真实输出边使用 <code>${esc(progRule(t.program))}</code>。`:`<h3>Ninja 文件关系</h3><p>build.ninja 是入口；include CMakeFiles/rules.ninja 加载真实规则。当前仓库缺此文件。</p>`;
+  const sn=t.program?t.program.ninjaSnippet.join("\n"):t.name==="test"?["build CMakeFiles/test.util: CUSTOM_COMMAND","  COMMAND = cd .../build && /usr/bin/ctest ...","build test: phony CMakeFiles/test.util"].join("\n"):t.name==="test_all"?["build test_all: phony examples/test_examples test/unit/test_unit ...","","# phony 目标只串起真实目标"].join("\n"):`# ${t.name} 的 build.ninja 边\n# 根据目标类型展开依赖\nbuild ${t.name}: phony ...`;$("ninjaSnippet").textContent=sn;}
+
+function buildDagRows(c,t){if(t.name==="test")return[["test","CMakeFiles/test.util"],["CMakeFiles/test.util","CUSTOM_COMMAND"],["CUSTOM_COMMAND",sampleCommands.ctest]];if(t.name==="test_all")return[["test_all","examples/test_examples"],["test_all","test/unit/test_unit"],["leaf targets","compile/link test binaries, run test targets"]];return[[c.build.target||"all","phony or real target in build.ninja"],["dependencies","object files, libraries, custom commands"],["rules","compiler, linker, archiver commands"]];}
+
+function renderTerminal(c){const t=matchedTarget(c),p=t.program,n=[`<div class="callout teal"><h3>Ninja 执行模型</h3><p>${esc(cwdNote(c))}。运行 <code>${esc(c.build.command)}</code> 后 Ninja 先读 build.ninja 再加载 rules.ninja，查找目标 ${esc(c.build.target)} 展开依赖执行过期边。</p></div>`];
+  if(!repo.rulesNinjaPresent&&(c.build.buildDir==="."||c.build.buildDir==="build"))n.push(`<div class="callout red"><h3>当前会先失败在加载阶段</h3><p>在 build/ 中实际运行 ninja -t targets 会报：build.ninja:35: loading 'CMakeFiles/rules.ninja': No such file。重新配置 CMake 通常可补齐。</p></div>`);
+  n.push(`<div class="callout green"><h3>匹配到的目标行为</h3><p><code>${esc(t.name)}</code>：${esc(p?p.ninjaSummary:t.command)}。来源：<code>${esc(t.source)}</code></p></div>`);
+  $("terminalNarrative").innerHTML=n.join("");$("terminalCommands").textContent=buildTermCmds(c,t);}
+
+function buildTermCmds(c,t){const l=[];l.push("# 你输入的构建命令",c.build.command,"","# Ninja 读取阶段",`read ${rbp(c,"build.ninja")}`,`include ${rbp(c,"CMakeFiles/rules.ninja")}`);if(!repo.rulesNinjaPresent&&(c.build.buildDir==="."||c.build.buildDir==="build"))l.push("# 仓库状态：这里会失败","ninja: error: build.ninja:35: loading 'CMakeFiles/rules.ninja': No such file","","# 下面是 rules.ninja 存在时的典型命令");l.push("");
+  if(t.program){l.push(`# CMake 目标：${t.program.cmakeFile}`,`# Ninja 入口：${t.program.target} -> ${t.program.output}`,"",...progCmds(t.program));}
+  else if(t.name==="test")l.push(sampleCommands.ctest);else if(t.name==="rebuild_cache")l.push(sampleCommands.rebuild);else if(t.name==="install")l.push(sampleCommands.install);
+  else{l.push("# 默认目标会按 DAG 找到所有过期边","",sampleCommands.manifest,sampleCommands.nvccShort);}return l.join("\n");}
+
+function renderTargets(c){const combined=[...programs.map(progToFact),...targetFacts];
+  $("targetMap").innerHTML=combined.slice(0,12).map(t=>`<div class="target-card"><h3>${esc(t.name)}</h3><p>${esc(t.lookup)}</p><button data-target="${esc(t.name)}">使用</button></div>`).join("");
+  $("targetTable").innerHTML=combined.map(t=>`<tr><td><code>${esc(t.name)}</code></td><td>${esc(t.lookup)}</td><td><code>${esc(t.command)}</code></td><td><code>${esc(t.source)}</code></td></tr>`).join("");
+  document.querySelectorAll("[data-target]").forEach(b=>{b.onclick=()=>{const c=makeContext(),pfx=c.build.buildDir==="."?"ninja":`ninja -C ${c.build.buildDir}`;$("buildCommand").value=`${pfx} ${b.dataset.target==="all"?"":b.dataset.target}`;const p=progForTarget(b.dataset.target);if(p)$("programSelect").value=p.id;analyze();setView(p?"program":"terminal");};});}
+
+function renderDag(id,rows){$(id).innerHTML=rows.map(([l,r])=>`<div class="dag-row"><div class="dag-node">${esc(l)}</div><div class="dag-arrow">→</div><div class="dag-node">${esc(r)}</div></div>`).join("");}
+
+// ── Orchestration ──────────────────────────────
+function analyze(){const c=makeContext();
+  const p=progForTarget(c.build.target);if(p)$("programSelect").value=p.id;
+  renderParsed(c);renderChips(c);renderMetrics(c);
+  renderOverview(c);renderCMake(c);renderProgram(c);renderNinja(c);renderTerminal(c);renderTargets(c);
+}
+
+// ── Init & events ──────────────────────────────
+$("cmakeCommand").value=DEFAULT_CMAKE;$("buildCommand").value=DEFAULT_BUILD;
+$("programSelect").innerHTML=programs.map(p=>`<option value="${esc(p.id)}">${esc(p.target)} - ${esc(p.label)}</option>`).join("");
+
+$("analyzeBtn").onclick=analyze;
+$("resetBtn").onclick=()=>{$("cmakeCommand").value=DEFAULT_CMAKE;$("buildCommand").value=DEFAULT_BUILD;$("programSelect").value="cutlass_profiler";analyze();};
+$("swapTargetBtn").onclick=()=>{const c=makeContext(),p=c.build.buildDir==="."?"ninja":`ninja -C ${c.build.buildDir}`;$("buildCommand").value=`${p} test_all`;analyze();};
+$("verboseBtn").onclick=()=>{if(!/\s-v(\s|$)|--verbose/.test($("buildCommand").value))$("buildCommand").value=$("buildCommand").value.trim()+" -v";analyze();setView("terminal");};
+$("programBuildBtn").onclick=()=>{$("buildCommand").value=buildProgCmd(makeContext(),selProgram(),true);analyze();setView("program");};
+$("programSelect").onchange=()=>{$("buildCommand").value=buildProgCmd(makeContext(),selProgram(),true);analyze();setView("program");};
+
+document.querySelectorAll("[data-preset]").forEach(b=>{b.onclick=()=>{const p=presets[b.dataset.preset];$("cmakeCommand").value=p.cmake;$("buildCommand").value=p.build;if(p.program)$("programSelect").value=p.program;analyze();};});
+document.querySelectorAll(".tab").forEach(b=>{b.onclick=()=>setView(b.dataset.view);});
+["cmakeCommand","buildCommand"].forEach(id=>{$(id).oninput=analyze;});
+
+analyze();
+</script>
 </body>
 </html>
