@@ -1,0 +1,1995 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CMake 深度教程：从 project() 变量到大型工程实践</title>
+  <style>
+    :root {
+      --bg: #f6f7f3;
+      --paper: #ffffff;
+      --ink: #20231f;
+      --muted: #636b61;
+      --line: #d9ded2;
+      --accent: #0f766e;
+      --accent-2: #8f3f2b;
+      --accent-3: #2f5f9a;
+      --code-bg: #151916;
+      --code-ink: #e7ede5;
+      --note: #eef7f2;
+      --warn: #fff5df;
+      --danger: #fff0ee;
+      --good: #eef6ff;
+      --shadow: 0 18px 50px rgba(23, 31, 28, 0.10);
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.88), rgba(246,247,243,0.94)),
+        radial-gradient(circle at top left, rgba(15,118,110,0.14), transparent 30%),
+        radial-gradient(circle at bottom right, rgba(143,63,43,0.10), transparent 28%);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "Microsoft YaHei", Arial, sans-serif;
+      line-height: 1.72;
+      letter-spacing: 0;
+    }
+
+    a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+    a:hover { color: #0b5f59; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 290px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow: auto;
+      padding: 28px 22px;
+      border-right: 1px solid var(--line);
+      background: rgba(255,255,255,0.76);
+      backdrop-filter: blur(10px);
+    }
+
+    aside .brand {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--ink);
+      margin-bottom: 6px;
+    }
+
+    aside .sub {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+      margin-bottom: 22px;
+    }
+
+    nav a {
+      display: block;
+      padding: 7px 8px;
+      border-radius: 7px;
+      color: #384138;
+      text-decoration: none;
+      font-size: 13px;
+      line-height: 1.35;
+    }
+
+    nav a:hover {
+      background: #edf2ea;
+      color: #0b5f59;
+    }
+
+    main {
+      max-width: 1180px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 48px 56px 90px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #ffffff 0%, #f3f7f1 58%, #eef5fb 100%);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      border-radius: 8px;
+      padding: 42px;
+      margin-bottom: 34px;
+    }
+
+    .eyebrow {
+      color: var(--accent-2);
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      font-size: 12px;
+      margin: 0 0 10px;
+    }
+
+    h1, h2, h3, h4 {
+      line-height: 1.25;
+      letter-spacing: 0;
+      color: #171b17;
+    }
+
+    h1 {
+      font-size: clamp(32px, 5vw, 58px);
+      margin: 0 0 18px;
+      max-width: 900px;
+    }
+
+    h2 {
+      font-size: 30px;
+      margin: 58px 0 18px;
+      padding-top: 8px;
+      border-top: 2px solid var(--line);
+    }
+
+    h3 {
+      font-size: 22px;
+      margin: 36px 0 12px;
+    }
+
+    h4 {
+      font-size: 17px;
+      margin: 24px 0 8px;
+    }
+
+    p { margin: 10px 0 14px; }
+
+    .lead {
+      font-size: 18px;
+      color: #374038;
+      max-width: 920px;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 22px;
+    }
+
+    .pill {
+      border: 1px solid var(--line);
+      background: #ffffff;
+      border-radius: 999px;
+      padding: 4px 10px;
+      color: #475045;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin: 18px 0;
+    }
+
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .card h3, .card h4 { margin-top: 0; }
+
+    .callout {
+      border: 1px solid var(--line);
+      border-left: 5px solid var(--accent);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin: 18px 0;
+      background: var(--note);
+    }
+
+    .callout.warn {
+      background: var(--warn);
+      border-left-color: #b7791f;
+    }
+
+    .callout.danger {
+      background: var(--danger);
+      border-left-color: #c2410c;
+    }
+
+    .callout.good {
+      background: var(--good);
+      border-left-color: var(--accent-3);
+    }
+
+    .callout strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    code {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: .92em;
+      background: #edf1e8;
+      color: #132018;
+      border-radius: 5px;
+      padding: .12em .33em;
+    }
+
+    pre {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 8px;
+      padding: 18px;
+      overflow: auto;
+      border: 1px solid #29312b;
+      line-height: 1.55;
+      tab-size: 2;
+    }
+
+    pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      font-size: 13px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 18px 0 26px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      display: table;
+    }
+
+    th, td {
+      border-bottom: 1px solid var(--line);
+      padding: 10px 12px;
+      vertical-align: top;
+      text-align: left;
+    }
+
+    th {
+      background: #eef2ea;
+      font-weight: 800;
+    }
+
+    tr:last-child td { border-bottom: 0; }
+
+    ul, ol { padding-left: 1.4em; }
+    li { margin: 5px 0; }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin: 18px 0 26px;
+    }
+
+    .flow div {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 12px;
+      min-height: 94px;
+    }
+
+    .flow b {
+      display: block;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .kbd {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      border: 1px solid #c8cec2;
+      background: #fff;
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-size: 12px;
+    }
+
+    .small { color: var(--muted); font-size: 13px; }
+    .checklist li::marker { color: var(--accent); }
+
+    @media (max-width: 980px) {
+      .layout { display: block; }
+      aside {
+        position: static;
+        height: auto;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+      nav {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+      }
+      main { padding: 30px 18px 70px; }
+      .hero { padding: 26px 20px; }
+      .grid, .two-col, .flow { grid-template-columns: 1fr; }
+      table { display: block; overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">CMake 深度教程</div>
+      <div class="sub">从 `project()` 之后多出来的变量讲起，一路走到大型 C++ 工程组织。</div>
+      <nav>
+        <a href="#why">0. 为什么多数教程不够用</a>
+        <a href="#model">1. CMake 的真实模型</a>
+        <a href="#minimal">2. 最小工程到现代写法</a>
+        <a href="#project">3. project() 到底做了什么</a>
+        <a href="#variables">4. 变量、作用域、Cache</a>
+        <a href="#targets">5. Target 是核心抽象</a>
+        <a href="#usage">6. PUBLIC/PRIVATE/INTERFACE</a>
+        <a href="#genex">7. 生成表达式</a>
+        <a href="#commands">8. 常用命令深讲</a>
+        <a href="#deps">9. 依赖：find_package 和 FetchContent</a>
+        <a href="#install">10. 安装、导出、包配置</a>
+        <a href="#toolchain">11. 工具链与交叉编译</a>
+        <a href="#presets">12. Presets 与日常工作流</a>
+        <a href="#large">13. 大型项目实践</a>
+        <a href="#template">14. 推荐工程模板</a>
+        <a href="#debug">15. 调试与排错</a>
+        <a href="#pitfalls">16. 常见坑</a>
+        <a href="#sources">参考来源</a>
+      </nav>
+    </aside>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">CMake 4.3 文档核对版 · 面向 C/C++ 工程</p>
+        <h1>CMake 深度教程：从 project() 变量到大型工程实践</h1>
+        <p class="lead">
+          这不是一份“背命令”的教程。它试图回答一个更根本的问题：
+          CMake 在配置阶段到底建立了哪些状态，这些状态怎样变成编译、链接、安装和导出的规则。
+          如果你已经会写 `add_executable()`，但总觉得 `project()`、变量、target 属性、
+          `find_package()` 和大型项目结构里有很多教程没讲清的暗处，这份文档就是给你的。
+        </p>
+        <div class="meta">
+          <span class="pill">更新时间：2026-06-10</span>
+          <span class="pill">参考 CMake latest 文档：4.3.3</span>
+          <span class="pill">观察项目：LLVM、OpenCV、QtBase、Protobuf</span>
+          <span class="pill">建议阅读方式：先通读模型，再查表</span>
+        </div>
+      </section>
+
+      <section id="why">
+        <h2>0. 为什么多数教程不够用</h2>
+        <p>
+          很多 CMake 教程会从下面这三行开始，然后直接进入“怎么编译一个程序”：
+        </p>
+        <pre><code class="language-cmake">cmake_minimum_required(VERSION 3.20)
+project(hello)
+add_executable(hello main.cpp)</code></pre>
+        <p>
+          这当然能跑，但它漏掉了 CMake 最关键的一部分：CMake 不是简单地把三行脚本翻译成一条 `g++ main.cpp`。
+          它先运行一门自己的配置语言，建立一棵目录树、一批变量、一批 target、一批属性和一份 cache，
+          然后根据所选 generator 生成 Ninja、Makefile、Visual Studio 或 Xcode 项目。
+        </p>
+        <div class="callout">
+          <strong>先给结论</strong>
+          现代 CMake 的核心不是“全局变量 + 编译参数字符串”，而是“target + usage requirements”。
+          你写得越像“每个库说明自己如何被使用”，项目越能长大；你写得越像“全局拼字符串”，项目越容易在依赖、平台和安装导出时崩。
+        </div>
+        <p>
+          你提到的 `project()` 之后新增很多变量，就是典型例子。`project(foo VERSION 1.2.3 LANGUAGES C CXX)` 之后，
+          CMake 不只是记住名字，还会设置项目目录、二进制目录、版本、描述、主页、顶层状态，并启用语言、探测编译器、读取 toolchain。
+          这些变量影响后续几乎所有判断。
+        </p>
+      </section>
+
+      <section id="model">
+        <h2>1. CMake 的真实模型</h2>
+        <p>
+          写 CMake 前，先把执行过程分清楚。很多怪问题本质上是把“配置时”和“构建时”混在了一起。
+        </p>
+        <div class="flow">
+          <div><b>Configure</b>执行 `CMakeLists.txt`，处理变量、选项、查依赖、创建 target。</div>
+          <div><b>Generate</b>把 target 图翻译成具体构建系统文件，如 `build.ninja`。</div>
+          <div><b>Build</b>由 Ninja、Make、MSBuild 等调用编译器和链接器。</div>
+          <div><b>Test</b>CTest 按配置运行测试，收集结果。</div>
+          <div><b>Install / Package</b>执行安装规则，或用 CPack 打包。</div>
+        </div>
+
+        <h3>1.1 三棵树：源码树、构建树、安装树</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>树</th>
+              <th>常见变量</th>
+              <th>含义</th>
+              <th>常见误用</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>源码树</td>
+              <td>`CMAKE_SOURCE_DIR`、`PROJECT_SOURCE_DIR`、`CMAKE_CURRENT_SOURCE_DIR`</td>
+              <td>你的 `.cpp`、`.h`、`CMakeLists.txt` 所在的输入目录。</td>
+              <td>把生成文件写进源码树，污染 git。</td>
+            </tr>
+            <tr>
+              <td>构建树</td>
+              <td>`CMAKE_BINARY_DIR`、`PROJECT_BINARY_DIR`、`CMAKE_CURRENT_BINARY_DIR`</td>
+              <td>CMake 生成文件、对象文件、临时文件、配置头所在目录。</td>
+              <td>在源码中 `#include "config.h"`，却没有把构建目录加入 include。</td>
+            </tr>
+            <tr>
+              <td>安装树</td>
+              <td>`CMAKE_INSTALL_PREFIX`、`CMAKE_INSTALL_INCLUDEDIR`、`CMAKE_INSTALL_LIBDIR`</td>
+              <td>`cmake --install` 后给用户或下游项目使用的目录。</td>
+              <td>在导出的 package 中写死本机绝对路径，导致换机器失效。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>1.2 目录、target、属性、变量的关系</h3>
+        <p>
+          CMake 中有几类状态，作用范围不同：
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>对象</th>
+              <th>例子</th>
+              <th>作用范围</th>
+              <th>现代 CMake 中的地位</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>普通变量</td>
+              <td>`MY_SOURCES`、`PROJECT_VERSION`</td>
+              <td>函数作用域、目录作用域、cache 回退</td>
+              <td>用于配置逻辑，不宜承载目标使用要求。</td>
+            </tr>
+            <tr>
+              <td>Cache 变量</td>
+              <td>`CMAKE_BUILD_TYPE`、`BUILD_SHARED_LIBS`</td>
+              <td>持久保存在 `CMakeCache.txt`</td>
+              <td>用户配置入口；不要随意 `FORCE`。</td>
+            </tr>
+            <tr>
+              <td>Directory property</td>
+              <td>`INCLUDE_DIRECTORIES`、`COMPILE_OPTIONS`</td>
+              <td>当前目录及之后创建的目标</td>
+              <td>旧式写法较多，现代项目应谨慎使用。</td>
+            </tr>
+            <tr>
+              <td>Target property</td>
+              <td>`INCLUDE_DIRECTORIES`、`INTERFACE_LINK_LIBRARIES`</td>
+              <td>绑定到某个 target</td>
+              <td>现代 CMake 核心，推荐优先使用。</td>
+            </tr>
+            <tr>
+              <td>Global property</td>
+              <td>`ENABLED_LANGUAGES`、`USE_FOLDERS`</td>
+              <td>整个配置过程</td>
+              <td>适合全局元信息和 IDE 组织。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout good">
+          <strong>一个可靠的判断标准</strong>
+          如果某个信息是“这个库的消费者也必须知道的”，比如 include 目录、必要宏、链接库、C++ 标准要求，就把它放到 target 的 `INTERFACE_*` usage requirements 中。
+          如果它只是当前 target 自己编译需要的细节，就放到 `PRIVATE`。
+        </div>
+      </section>
+
+      <section id="minimal">
+        <h2>2. 最小工程到现代写法</h2>
+        <p>先看一个传统但容易长歪的版本：</p>
+        <pre><code class="language-cmake">cmake_minimum_required(VERSION 3.20)
+project(demo)
+
+include_directories(include)
+add_definitions(-DDEMO_ENABLE_LOG)
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
+
+add_library(demo src/demo.cpp)
+add_executable(app src/main.cpp)
+target_link_libraries(app demo)</code></pre>
+        <p>
+          这能跑，但 `include_directories()` 和 `add_definitions()` 会影响当前目录及后续目录里的 target；
+          `CMAKE_CXX_FLAGS` 是全局字符串，难以区分 Debug/Release、编译器、目标和依赖传播。
+        </p>
+
+        <p>现代写法应该让每个 target 自己声明自己：</p>
+        <pre><code class="language-cmake">cmake_minimum_required(VERSION 3.23...3.31)
+
+project(demo
+  VERSION 1.0.0
+  DESCRIPTION "A small CMake demo"
+  HOMEPAGE_URL "https://example.com/demo"
+  LANGUAGES CXX
+)
+
+add_library(demo src/demo.cpp)
+add_library(demo::demo ALIAS demo)
+
+target_compile_features(demo PUBLIC cxx_std_17)
+target_include_directories(demo
+  PUBLIC
+    $&lt;BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include&gt;
+    $&lt;INSTALL_INTERFACE:include&gt;
+)
+target_compile_definitions(demo PRIVATE DEMO_BUILDING_LIBRARY)
+
+add_executable(app src/main.cpp)
+target_link_libraries(app PRIVATE demo::demo)</code></pre>
+
+        <h3>2.1 为什么 `cmake_minimum_required(VERSION 3.23...3.31)` 更有信息量</h3>
+        <p>
+          `cmake_minimum_required()` 不只是版本检查，它还设置 policy version。`3.23...3.31` 的意思是：
+          项目最低要求 CMake 3.23，同时声明这份 CMake 代码已经按 3.31 之前的策略行为维护过。
+          这不会禁止更高版本 CMake 运行，只是告诉 CMake 哪些策略应该采用 NEW 行为，哪些新策略可以提醒你。
+        </p>
+        <div class="callout warn">
+          <strong>实践建议</strong>
+          新项目不要为了“兼容”写特别老的最低版本。最低版本越老，你越需要避开现代能力，policy 行为也更混乱。
+          真实工程可以结合发行版环境选择，比如 3.20、3.23、3.25、3.28。教程中使用 3.23 是因为它已经覆盖 FILE_SET 等现代写法的基础。
+        </div>
+      </section>
+
+      <section id="project">
+        <h2>3. project() 到底做了什么</h2>
+        <p>
+          官方文档对 `project()` 的一句话是“设置项目名称”，但真实影响远不止这个。
+          它是 CMake 配置过程的启动器之一，尤其是第一次 `project()` 调用。
+        </p>
+
+        <h3>3.1 推荐签名</h3>
+        <pre><code class="language-cmake">project(MyLib
+  VERSION 2.4.1
+  DESCRIPTION "Image processing primitives"
+  HOMEPAGE_URL "https://example.com/mylib"
+  LANGUAGES C CXX
+)</code></pre>
+        <p>
+          CMake 4.3 还新增了 `COMPAT_VERSION` 和 `SPDX_LICENSE` 相关项目元数据。考虑到很多团队还在 CMake 3.x，
+          常规工程当前更稳妥的公共写法仍是 `VERSION`、`DESCRIPTION`、`HOMEPAGE_URL`、`LANGUAGES`。
+        </p>
+
+        <h3>3.2 project() 设置的核心变量</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>变量</th>
+              <th>何时出现</th>
+              <th>含义</th>
+              <th>例子</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>`PROJECT_NAME`</td>
+              <td>每次 `project(name)`</td>
+              <td>当前项目名，子项目再次调用 `project()` 会改变它。</td>
+              <td>`MyLib`</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_PROJECT_NAME`</td>
+              <td>顶层 `project()`</td>
+              <td>最外层项目名。子项目里一般仍指向顶层工程。</td>
+              <td>顶层叫 `SuperBuild`，子项目也能看到 `SuperBuild`。</td>
+            </tr>
+            <tr>
+              <td>`PROJECT_SOURCE_DIR`</td>
+              <td>每次 `project()`</td>
+              <td>当前项目源码目录。</td>
+              <td>`/repo/libs/mylib`</td>
+            </tr>
+            <tr>
+              <td>`PROJECT_BINARY_DIR`</td>
+              <td>每次 `project()`</td>
+              <td>当前项目对应的构建目录。</td>
+              <td>`/repo/build/libs/mylib`</td>
+            </tr>
+            <tr>
+              <td>`&lt;PROJECT-NAME&gt;_SOURCE_DIR`</td>
+              <td>对应项目名的 `project()`</td>
+              <td>具名项目源码目录。CMake 3.31 以后相关普通变量总会被 `project()` 设置，见 CMP0180。</td>
+              <td>`MyLib_SOURCE_DIR`</td>
+            </tr>
+            <tr>
+              <td>`&lt;PROJECT-NAME&gt;_BINARY_DIR`</td>
+              <td>对应项目名的 `project()`</td>
+              <td>具名项目构建目录。</td>
+              <td>`MyLib_BINARY_DIR`</td>
+            </tr>
+            <tr>
+              <td>`PROJECT_IS_TOP_LEVEL`</td>
+              <td>CMake 3.21+</td>
+              <td>当前项目是不是顶层项目。</td>
+              <td>被 `add_subdirectory()` 使用时通常为 false。</td>
+            </tr>
+            <tr>
+              <td>`&lt;PROJECT-NAME&gt;_IS_TOP_LEVEL`</td>
+              <td>CMake 3.21+</td>
+              <td>具名版本的顶层判断。</td>
+              <td>`MyLib_IS_TOP_LEVEL`</td>
+            </tr>
+            <tr>
+              <td>`PROJECT_VERSION`</td>
+              <td>`project(... VERSION x.y.z)`</td>
+              <td>当前项目完整版本。</td>
+              <td>`2.4.1`</td>
+            </tr>
+            <tr>
+              <td>`PROJECT_VERSION_MAJOR/MINOR/PATCH/TWEAK`</td>
+              <td>`VERSION` 参数</td>
+              <td>拆开的版本组件。未给出的组件为空字符串。</td>
+              <td>`2`、`4`、`1`、``</td>
+            </tr>
+            <tr>
+              <td>`&lt;PROJECT-NAME&gt;_VERSION*`</td>
+              <td>`VERSION` 参数</td>
+              <td>具名版本变量。</td>
+              <td>`MyLib_VERSION_MAJOR`</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_PROJECT_VERSION`</td>
+              <td>顶层 `project(... VERSION ...)`</td>
+              <td>顶层项目版本。</td>
+              <td>常用于打包元数据。</td>
+            </tr>
+            <tr>
+              <td>`PROJECT_DESCRIPTION`、`PROJECT_HOMEPAGE_URL`</td>
+              <td>对应参数</td>
+              <td>项目描述和主页。</td>
+              <td>可用于 package 元数据。</td>
+            </tr>
+            <tr>
+              <td>`&lt;PROJECT-NAME&gt;_DESCRIPTION`、`&lt;PROJECT-NAME&gt;_HOMEPAGE_URL`</td>
+              <td>对应参数</td>
+              <td>具名项目描述和主页。</td>
+              <td>`MyLib_DESCRIPTION`、`MyLib_HOMEPAGE_URL`</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_PROJECT_DESCRIPTION`、`CMAKE_PROJECT_HOMEPAGE_URL`</td>
+              <td>顶层对应参数</td>
+              <td>顶层项目描述和主页。</td>
+              <td>CPack 或导出元数据。</td>
+            </tr>
+            <tr>
+              <td>`PROJECT_COMPAT_VERSION`、`&lt;PROJECT-NAME&gt;_COMPAT_VERSION`</td>
+              <td>CMake 4.3+，`project(... VERSION ... COMPAT_VERSION ...)`</td>
+              <td>项目兼容版本。要求同时给出 `VERSION`。</td>
+              <td>可作为包元数据的兼容性信息。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_PROJECT_COMPAT_VERSION`</td>
+              <td>CMake 4.3+，顶层对应参数</td>
+              <td>顶层项目兼容版本。</td>
+              <td>顶层 package 元数据。</td>
+            </tr>
+            <tr>
+              <td>`PROJECT_SPDX_LICENSE`、`&lt;PROJECT-NAME&gt;_SPDX_LICENSE`</td>
+              <td>CMake 4.3+，`project(... SPDX_LICENSE ...)`</td>
+              <td>SPDX license 字符串。</td>
+              <td>`MIT`、`Apache-2.0` 等。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_PROJECT_SPDX_LICENSE`</td>
+              <td>CMake 4.3+，顶层对应参数</td>
+              <td>顶层项目 SPDX license。</td>
+              <td>包描述和文档元数据。</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          一个容易漏掉的小细节：`VERSION`、`DESCRIPTION`、`HOMEPAGE_URL`、`COMPAT_VERSION`、`SPDX_LICENSE`
+          这些选项如果没有给，相关变量会被设为空字符串，而不是保持旧值。这能避免子项目继承到父项目的元数据。
+        </p>
+
+        <h3>3.3 第一次 project() 的隐藏大动作</h3>
+        <p>第一次 `project()` 调用尤其特殊。根据官方文档，它大致会经历这些步骤：</p>
+        <ol>
+          <li>包含用户通过 `CMAKE_PROJECT_INCLUDE_BEFORE`、`CMAKE_PROJECT_&lt;NAME&gt;_INCLUDE_BEFORE` 注入的文件。</li>
+          <li>设置项目名、目录、版本、描述等变量。</li>
+          <li>如果是第一次 `project()`，读取 `CMAKE_TOOLCHAIN_FILE`，并设置 host/target 平台变量。</li>
+          <li>包含 `CMAKE_PROJECT_TOP_LEVEL_INCLUDES` 指定的顶层注入文件。</li>
+          <li>启用 `LANGUAGES` 指定的语言；未指定时默认启用 `C` 和 `CXX`。</li>
+          <li>探测编译器，设置 `CMAKE_CXX_COMPILER`、`CMAKE_CXX_COMPILER_ID`、`CMAKE_CXX_COMPILER_VERSION` 等变量。</li>
+          <li>包含 `CMAKE_PROJECT_INCLUDE`、`CMAKE_PROJECT_&lt;NAME&gt;_INCLUDE` 注入文件。</li>
+        </ol>
+        <div class="callout danger">
+          <strong>为什么 toolchain 要在 project() 前设置</strong>
+          编译器和目标平台是在启用语言时确定的，而语言通常由第一次 `project()` 启用。
+          所以 `CMAKE_TOOLCHAIN_FILE`、`CMAKE_C_COMPILER`、`CMAKE_CXX_COMPILER` 这类变量必须在第一次 `project()` 之前通过命令行、preset 或 toolchain 文件给出。
+          在 `project()` 之后再 `set(CMAKE_CXX_COMPILER ...)`，通常已经晚了。
+        </div>
+
+        <h3>3.4 LANGUAGES 的几个细节</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>写法</th>
+              <th>结果</th>
+              <th>适用场景</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>`project(foo)`</td>
+              <td>默认启用 `C` 和 `CXX`。</td>
+              <td>简单 C/C++ 项目，但不够明确。</td>
+            </tr>
+            <tr>
+              <td>`project(foo LANGUAGES CXX)`</td>
+              <td>只启用 C++。</td>
+              <td>纯 C++ 项目，避免无意义探测 C 编译器。</td>
+            </tr>
+            <tr>
+              <td>`project(foo LANGUAGES NONE)` 或 `project(foo NONE)`</td>
+              <td>不启用任何语言。</td>
+              <td>元项目、只下载依赖、只生成脚本。</td>
+            </tr>
+            <tr>
+              <td>`enable_language(CUDA)`</td>
+              <td>在 `project()` 后按需启用 CUDA。</td>
+              <td>可选语言，取决于用户选项或依赖检测。</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          如果启用汇编 `ASM`，官方建议把它列在最后，例如 `LANGUAGES C CXX ASM`，这样 CMake 可以先判断 C/C++ 编译器是否也能处理汇编。
+        </p>
+
+        <h3>3.5 顶层项目与子项目的判断</h3>
+        <p>
+          一个库既可以独立构建，也可以被别的项目 `add_subdirectory()` 引入。此时 `PROJECT_IS_TOP_LEVEL`
+          是写好默认选项的关键：
+        </p>
+        <pre><code class="language-cmake">project(mylib VERSION 1.2.0 LANGUAGES CXX)
+
+option(MYLIB_BUILD_TESTS "Build mylib tests" ${PROJECT_IS_TOP_LEVEL})
+option(MYLIB_INSTALL "Install mylib" ${PROJECT_IS_TOP_LEVEL})
+
+if(MYLIB_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()</code></pre>
+        <p>
+          这样独立开发 `mylib` 时默认构建测试；作为第三方依赖嵌入别的工程时，不会悄悄打开一堆测试和安装规则。
+        </p>
+
+        <h3>3.6 project() 的注入 hook 变量</h3>
+        <p>
+          下面这些变量不是 `project()` 创建的项目元数据，而是用户或父项目可以提前设置的 hook。
+          CMake 会在 `project()` 执行过程的特定位置 include 它们指向的文件。大型构建系统、包管理器和依赖 provider 会用到它们。
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>变量</th>
+              <th>触发时机</th>
+              <th>典型用途</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>`CMAKE_PROJECT_INCLUDE_BEFORE`</td>
+              <td>每次 `project()` 一开始，项目名无关。</td>
+              <td>全局拦截或初始化。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_PROJECT_&lt;PROJECT-NAME&gt;_INCLUDE_BEFORE`</td>
+              <td>指定项目名的 `project()` 一开始。</td>
+              <td>只影响某个项目，例如父项目定制子项目行为。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_PROJECT_TOP_LEVEL_INCLUDES`</td>
+              <td>第一次 `project()` 中，toolchain 和平台变量处理后、语言启用前。</td>
+              <td>依赖 provider、包管理器集成、顶层统一初始化。只使用一次。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_PROJECT_INCLUDE`</td>
+              <td>每次 `project()` 末尾，语言启用后。</td>
+              <td>读取编译器和语言变量后再做统一处理。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_PROJECT_&lt;PROJECT-NAME&gt;_INCLUDE`</td>
+              <td>指定项目名的 `project()` 末尾。</td>
+              <td>对某个项目做后置注入。</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="callout">
+          <strong>阅读大型项目时的提示</strong>
+          如果你看到某个工程在 `project()` 前设置了奇怪的 `CMAKE_PROJECT_*` 变量，不要急着把它当普通选项。
+          它很可能是在改变 `project()` 自身执行流程，尤其是包管理器、superbuild 和交叉编译场景。
+        </div>
+      </section>
+
+      <section id="variables">
+        <h2>4. 变量、作用域、Cache</h2>
+        <p>
+          CMake 变量很像字符串宏，但它有作用域、cache 回退、列表展开、函数与宏差异。很多“莫名其妙”的行为都来自这里。
+        </p>
+
+        <h3>4.1 普通变量查找规则</h3>
+        <p>
+          官方语言手册说明：变量引用时，CMake 先查函数调用栈，再查当前目录作用域；如果没找到普通变量，再查 cache。
+          如果仍未找到，结果是空字符串。
+        </p>
+        <pre><code class="language-cmake">set(FOO "normal")
+set(FOO "cache" CACHE STRING "demo")
+
+message("${FOO}")        # normal
+message("$CACHE{FOO}")   # cache</code></pre>
+        <p>
+          这就是为什么你有时改了 `set(VAR ...)`，但 GUI 或 `CMakeCache.txt` 中还是旧值。普通变量和 cache 变量不是同一个绑定。
+        </p>
+
+        <h3>4.2 set(... CACHE ...)、option() 和用户输入</h3>
+        <p>
+          `option()` 本质上创建 BOOL cache entry，给用户一个可配置开关：
+        </p>
+        <pre><code class="language-cmake">option(MYLIB_BUILD_TESTS "Build tests" ON)</code></pre>
+        <p>
+          用户可以用命令行覆盖：
+        </p>
+        <pre><code class="language-bash">cmake -S . -B build -DMYLIB_BUILD_TESTS=OFF</code></pre>
+        <p>
+          从 CMake 3.13 的 CMP0077 开始，`option()` 会尊重已经存在的普通变量。也就是说，父项目可以这样影响子项目默认值：
+        </p>
+        <pre><code class="language-cmake">set(MYLIB_BUILD_TESTS OFF)
+add_subdirectory(external/mylib)</code></pre>
+        <div class="callout warn">
+          <strong>不要滥用 FORCE</strong>
+          `set(VAR value CACHE BOOL "doc" FORCE)` 会强行覆盖用户已经在 cache 中设置的值。
+          大型工程偶尔会这样做，比如为了维护内部一致性，但库项目通常应避免。用户最讨厌“我明明传了 -D，项目又给我改回去了”。
+        </div>
+
+        <h3>4.3 目录作用域：add_subdirectory() 会复制一份父作用域</h3>
+        <p>
+          `add_subdirectory(sub)` 会进入子目录，子目录初始能看到父目录变量，但子目录中的普通 `set()` 默认不会反向修改父目录。
+        </p>
+        <pre><code class="language-cmake"># top/CMakeLists.txt
+set(X "top")
+add_subdirectory(lib)
+message("after lib: ${X}")  # 仍是 top
+
+# top/lib/CMakeLists.txt
+message("in lib: ${X}")     # top
+set(X "lib")</code></pre>
+        <p>
+          如果真的需要把值传回父目录，可以用 `PARENT_SCOPE`，但这通常说明接口设计值得重新考虑。
+        </p>
+
+        <h3>4.4 function() 与 macro() 的根本差异</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>机制</th>
+              <th>`function()`</th>
+              <th>`macro()`</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>作用域</td>
+              <td>创建新的变量作用域。</td>
+              <td>不创建新作用域，像文本替换。</td>
+            </tr>
+            <tr>
+              <td>参数</td>
+              <td>是真变量，可配合 `ARGV#` 更安全处理分号。</td>
+              <td>参数是占位符，容易踩列表和转义坑。</td>
+            </tr>
+            <tr>
+              <td>推荐</td>
+              <td>默认使用。</td>
+              <td>只有确实需要修改调用者作用域时才考虑。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>4.5 列表其实是带分号的字符串</h3>
+        <pre><code class="language-cmake">set(srcs a.cpp b.cpp c.cpp)
+message("${srcs}")  # a.cpp;b.cpp;c.cpp
+
+list(APPEND srcs d.cpp)
+foreach(src IN LISTS srcs)
+  message("${src}")
+endforeach()</code></pre>
+        <p>
+          分号是 CMake 列表分隔符。路径、编译参数或生成表达式中如果含分号，要格外小心。命令参数尽量加引号，
+          自定义函数解析参数时优先用 `cmake_parse_arguments(PARSE_ARGV ...)`。
+        </p>
+
+        <h3>4.6 变量命名约定</h3>
+        <ul>
+          <li>项目公共选项用项目前缀：`MYLIB_BUILD_TESTS`、`MYLIB_ENABLE_ASAN`。</li>
+          <li>不要自创 `CMAKE_*` 变量名。CMake 保留 `CMAKE_` 和 `_CMAKE_` 前缀。</li>
+          <li>函数内部临时变量可用 `_mylib_` 前缀，减少碰撞。</li>
+          <li>传给用户的 cache 变量写清楚 docstring，并提供合理默认值。</li>
+        </ul>
+
+        <h3>4.7 当前目录、当前 listfile、当前函数</h3>
+        <p>
+          这一组变量经常被混淆，尤其是在 `include()`、函数和 toolchain 文件里：
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>变量</th>
+              <th>含义</th>
+              <th>更适合的场景</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>`CMAKE_CURRENT_SOURCE_DIR`</td>
+              <td>当前正在处理的 `CMakeLists.txt` 所在源码目录。</td>
+              <td>引用当前目录源码、头文件。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_CURRENT_BINARY_DIR`</td>
+              <td>当前源码目录对应的构建目录。</td>
+              <td>生成文件、配置头、代码生成输出。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_CURRENT_LIST_DIR`</td>
+              <td>当前正在执行的 listfile 所在目录，包含 `.cmake` 模块。</td>
+              <td>模块文件、toolchain 文件里引用相邻文件。比 `CMAKE_SOURCE_DIR` 更稳。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_CURRENT_LIST_FILE`</td>
+              <td>当前正在执行的 listfile 完整路径。</td>
+              <td>调试 include 链路。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_PARENT_LIST_FILE`</td>
+              <td>包含当前 listfile 的父 listfile。</td>
+              <td>调试模块从哪里被 include。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_CURRENT_FUNCTION`、`CMAKE_CURRENT_FUNCTION_LIST_DIR`</td>
+              <td>当前函数名，以及定义该函数的 listfile 目录。</td>
+              <td>写可复用函数时定位函数旁边的模板文件。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="targets">
+        <h2>5. Target 是核心抽象</h2>
+        <p>
+          CMake 官方 buildsystem 手册明确说，CMake 构建系统组织为一组高层逻辑 target。
+          target 可以是可执行文件、库、自定义目标、导入目标、别名目标或接口库。
+        </p>
+
+        <h3>5.1 常见 target 类型</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>类型</th>
+              <th>创建方式</th>
+              <th>产物</th>
+              <th>用途</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Executable</td>
+              <td>`add_executable(app main.cpp)`</td>
+              <td>可执行文件</td>
+              <td>程序、工具、测试。</td>
+            </tr>
+            <tr>
+              <td>Static library</td>
+              <td>`add_library(foo STATIC foo.cpp)`</td>
+              <td>`.a` / `.lib`</td>
+              <td>静态链接对象归档。</td>
+            </tr>
+            <tr>
+              <td>Shared library</td>
+              <td>`add_library(foo SHARED foo.cpp)`</td>
+              <td>`.so` / `.dylib` / `.dll`</td>
+              <td>运行时动态加载的库。</td>
+            </tr>
+            <tr>
+              <td>Module library</td>
+              <td>`add_library(plugin MODULE plugin.cpp)`</td>
+              <td>插件动态库</td>
+              <td>`dlopen`/插件，不作为普通链接库。</td>
+            </tr>
+            <tr>
+              <td>Object library</td>
+              <td>`add_library(obj OBJECT a.cpp)`</td>
+              <td>对象文件集合</td>
+              <td>复用编译对象，避免重复编译。</td>
+            </tr>
+            <tr>
+              <td>Interface library</td>
+              <td>`add_library(headers INTERFACE)`</td>
+              <td>通常无二进制产物</td>
+              <td>头文件库、编译选项包、usage requirements 聚合。</td>
+            </tr>
+            <tr>
+              <td>Imported target</td>
+              <td>`add_library(ZLIB::ZLIB UNKNOWN IMPORTED)`</td>
+              <td>指向外部已有产物</td>
+              <td>`find_package()` 结果、预编译库。</td>
+            </tr>
+            <tr>
+              <td>Alias target</td>
+              <td>`add_library(foo::foo ALIAS foo)`</td>
+              <td>无新产物</td>
+              <td>提供命名空间名，统一本地和安装后用法。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>5.2 target 属性比变量更稳定</h3>
+        <p>
+          `target_include_directories(foo ...)` 实际上是在设置 target 属性：
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>命令</th>
+              <th>影响的属性</th>
+              <th>传播属性</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>`target_include_directories()`</td>
+              <td>`INCLUDE_DIRECTORIES`</td>
+              <td>`INTERFACE_INCLUDE_DIRECTORIES`</td>
+            </tr>
+            <tr>
+              <td>`target_compile_definitions()`</td>
+              <td>`COMPILE_DEFINITIONS`</td>
+              <td>`INTERFACE_COMPILE_DEFINITIONS`</td>
+            </tr>
+            <tr>
+              <td>`target_compile_options()`</td>
+              <td>`COMPILE_OPTIONS`</td>
+              <td>`INTERFACE_COMPILE_OPTIONS`</td>
+            </tr>
+            <tr>
+              <td>`target_compile_features()`</td>
+              <td>`COMPILE_FEATURES`</td>
+              <td>`INTERFACE_COMPILE_FEATURES`</td>
+            </tr>
+            <tr>
+              <td>`target_link_libraries()`</td>
+              <td>`LINK_LIBRARIES`</td>
+              <td>`INTERFACE_LINK_LIBRARIES`</td>
+            </tr>
+            <tr>
+              <td>`target_link_options()`</td>
+              <td>`LINK_OPTIONS`</td>
+              <td>`INTERFACE_LINK_OPTIONS`</td>
+            </tr>
+            <tr>
+              <td>`target_sources()`</td>
+              <td>`SOURCES`</td>
+              <td>`INTERFACE_SOURCES`，以及 FILE_SET 相关属性</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>5.3 ALIAS 目标：让本地和外部使用一致</h3>
+        <pre><code class="language-cmake">add_library(mylib src/mylib.cpp)
+add_library(mylib::mylib ALIAS mylib)
+
+add_executable(app src/main.cpp)
+target_link_libraries(app PRIVATE mylib::mylib)</code></pre>
+        <p>
+          当你的项目安装导出后，下游通常通过 `find_package(mylib)` 得到 `mylib::mylib`。
+          在源码树内也用同一个名字，可以让代码示例、测试和下游用法统一。
+        </p>
+      </section>
+
+      <section id="usage">
+        <h2>6. PUBLIC / PRIVATE / INTERFACE</h2>
+        <p>
+          这三个词是现代 CMake 的分水岭。它们决定信息是否属于“自己编译需要”和“使用者也需要”。
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>关键字</th>
+              <th>作用于当前 target</th>
+              <th>传播给消费者</th>
+              <th>典型场景</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>`PRIVATE`</td>
+              <td>是</td>
+              <td>否</td>
+              <td>库内部 `.cpp` 需要的宏、警告选项、私有链接库。</td>
+            </tr>
+            <tr>
+              <td>`PUBLIC`</td>
+              <td>是</td>
+              <td>是</td>
+              <td>公共头文件需要的 include 目录、公共 ABI 依赖。</td>
+            </tr>
+            <tr>
+              <td>`INTERFACE`</td>
+              <td>否</td>
+              <td>是</td>
+              <td>头文件库、只给消费者的编译定义、接口依赖。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>6.1 一个真实判断例子</h3>
+        <p>假设 `mylib/include/mylib/api.h` 中包含了 `fmt/core.h`：</p>
+        <pre><code class="language-cpp">// public header
+#include &lt;fmt/core.h&gt;
+
+namespace mylib {
+void log(fmt::string_view text);
+}</code></pre>
+        <p>
+          那么 `fmt` 是公共依赖，因为消费者包含你的公共头文件时也需要看到 fmt：
+        </p>
+        <pre><code class="language-cmake">find_package(fmt CONFIG REQUIRED)
+target_link_libraries(mylib PUBLIC fmt::fmt)</code></pre>
+        <p>如果 fmt 只在 `.cpp` 里用，公共头文件没有暴露它：</p>
+        <pre><code class="language-cmake">target_link_libraries(mylib PRIVATE fmt::fmt)</code></pre>
+
+        <h3>6.2 include 目录的 BUILD_INTERFACE 和 INSTALL_INTERFACE</h3>
+        <pre><code class="language-cmake">target_include_directories(mylib
+  PUBLIC
+    $&lt;BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include&gt;
+    $&lt;INSTALL_INTERFACE:include&gt;
+)</code></pre>
+        <p>
+          构建树中，头文件在源码目录的 `include`；安装后，头文件相对安装前缀在 `include`。
+          如果你把 `${CMAKE_CURRENT_SOURCE_DIR}/include` 直接写入 `INTERFACE_INCLUDE_DIRECTORIES` 并导出安装包，
+          下游会拿到你本机源码路径，这就是不可重定位 package 的常见来源。
+        </p>
+
+        <h3>6.3 target_compile_features 比 CMAKE_CXX_STANDARD 更像库接口</h3>
+        <pre><code class="language-cmake">target_compile_features(mylib PUBLIC cxx_std_20)</code></pre>
+        <p>
+          如果你的公共头文件用了 C++20 概念或 `std::span`，这是消费者也必须满足的要求，应当 `PUBLIC`。
+          相比全局设置 `CMAKE_CXX_STANDARD`，target 级别更精确，也更适合被别的项目作为子目录引入。
+        </p>
+      </section>
+
+      <section id="genex">
+        <h2>7. 生成表达式</h2>
+        <p>
+          生成表达式，也就是 `$&lt;...&gt;`，不是配置阶段立即求值的普通变量。
+          它们在生成构建系统时，甚至按配置、语言、编译器、目标上下文求值。
+        </p>
+
+        <h3>7.1 什么时候需要生成表达式</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>需求</th>
+              <th>表达式</th>
+              <th>解释</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>只在 Debug 编译</td>
+              <td>`$&lt;CONFIG:Debug&gt;`</td>
+              <td>多配置 generator 中尤其重要。</td>
+            </tr>
+            <tr>
+              <td>按编译器添加选项</td>
+              <td>`$&lt;CXX_COMPILER_ID:GNU,Clang&gt;`</td>
+              <td>避免 MSVC 看到 GCC 参数。</td>
+            </tr>
+            <tr>
+              <td>区分构建树和安装树</td>
+              <td>`$&lt;BUILD_INTERFACE:...&gt;`、`$&lt;INSTALL_INTERFACE:...&gt;`</td>
+              <td>导出可重定位 package 必备。</td>
+            </tr>
+            <tr>
+              <td>按语言添加选项</td>
+              <td>`$&lt;COMPILE_LANGUAGE:CXX&gt;`</td>
+              <td>C/C++ 混合 target 常用。</td>
+            </tr>
+            <tr>
+              <td>取 target 属性</td>
+              <td>`$&lt;TARGET_PROPERTY:foo,INTERFACE_INCLUDE_DIRECTORIES&gt;`</td>
+              <td>调试或高级封装时使用。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>7.2 常见写法</h3>
+        <pre><code class="language-cmake">target_compile_options(mylib PRIVATE
+  "$&lt;$&lt;CXX_COMPILER_ID:GNU,Clang&gt;:-Wall;-Wextra;-Wpedantic&gt;"
+  "$&lt;$&lt;CXX_COMPILER_ID:MSVC&gt;:/W4&gt;"
+)
+
+target_compile_definitions(mylib PRIVATE
+  $&lt;$&lt;CONFIG:Debug&gt;:MYLIB_DEBUG_BUILD&gt;
+)</code></pre>
+        <div class="callout warn">
+          <strong>分号与引号</strong>
+          生成表达式中包含分号时，很多上下文要整体加引号，或者用嵌套表达式避免提前拆分。
+          如果某个表达式被 CMake 当成多个参数，你会看到非常绕的错误。
+        </div>
+
+        <h3>7.3 不要把生成表达式当普通 if()</h3>
+        <pre><code class="language-cmake"># 错误心智：这不是配置时条件
+if($&lt;CONFIG:Debug&gt;)
+  message("debug")
+endif()</code></pre>
+        <p>
+          `if()` 是配置阶段执行的，`$&lt;CONFIG:Debug&gt;` 是生成阶段表达式，二者不是一个时空。
+          配置阶段判断用普通变量，例如 `CMAKE_BUILD_TYPE`；target 属性中按配置选择，用生成表达式。
+        </p>
+      </section>
+
+      <section id="commands">
+        <h2>8. 常用命令深讲</h2>
+
+        <h3>8.1 add_library() 与 BUILD_SHARED_LIBS</h3>
+        <pre><code class="language-cmake">add_library(mylib src/a.cpp src/b.cpp)</code></pre>
+        <p>
+          如果不写 `STATIC` 或 `SHARED`，CMake 会根据 `BUILD_SHARED_LIBS` 的值决定默认库类型。
+          库项目常见做法是提供选项，但不要替用户强行覆盖全局 `BUILD_SHARED_LIBS`。
+        </p>
+        <p>
+          target 类型在 `add_library()` 创建时确定，不能事后把一个 static target 改成 shared target。
+          如果你要用项目自己的选项控制库类型，创建 target 时就要决定：
+        </p>
+        <pre><code class="language-cmake">if(MYLIB_BUILD_SHARED)
+  add_library(mylib SHARED)
+else()
+  add_library(mylib STATIC)
+endif()
+
+target_sources(mylib PRIVATE src/a.cpp src/b.cpp)</code></pre>
+
+        <h3>8.2 target_sources() 与 FILE_SET HEADERS</h3>
+        <p>
+          CMake 3.23 起，`FILE_SET HEADERS` 可以把公共头文件作为 target 的一部分声明，并在安装时更自然地处理。
+        </p>
+        <pre><code class="language-cmake">add_library(mylib)
+
+target_sources(mylib
+  PRIVATE
+    src/mylib.cpp
+  PUBLIC
+    FILE_SET public_headers
+    TYPE HEADERS
+    BASE_DIRS include
+    FILES
+      include/mylib/mylib.hpp
+      include/mylib/version.hpp
+)</code></pre>
+        <p>
+          `BASE_DIRS include` 会成为 usage requirement 中的 include 基础目录。安装 target 时可以直接安装这个 file set。
+        </p>
+
+        <h3>8.3 configure_file()：配置头和模板</h3>
+        <pre><code class="language-cmake">configure_file(
+  ${CMAKE_CURRENT_SOURCE_DIR}/include/mylib/version.hpp.in
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/mylib/version.hpp
+  @ONLY
+)
+
+target_include_directories(mylib PUBLIC
+  $&lt;BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated&gt;
+)</code></pre>
+        <p>模板可以写：</p>
+        <pre><code class="language-cpp">#pragma once
+
+#define MYLIB_VERSION "@PROJECT_VERSION@"
+#define MYLIB_VERSION_MAJOR @PROJECT_VERSION_MAJOR@</code></pre>
+
+        <h3>8.4 add_custom_command() 与 add_custom_target()</h3>
+        <p>
+          `add_custom_command(OUTPUT ...)` 声明某个输出文件如何生成；只有当这个输出被某个 target 依赖时，它才会被构建。
+          `add_custom_target()` 创建一个总是可被显式构建的逻辑目标，默认没有输出文件新旧判断。
+        </p>
+        <pre><code class="language-cmake">add_custom_command(
+  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/config.cpp
+  COMMAND codegen --out ${CMAKE_CURRENT_BINARY_DIR}/generated/config.cpp
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/schema/config.yaml
+  VERBATIM
+)
+
+target_sources(mylib PRIVATE
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/config.cpp
+)</code></pre>
+        <p>
+          `VERBATIM` 很重要，它让 CMake 为不同平台正确转义命令参数。
+        </p>
+
+        <h3>8.5 include() 与 add_subdirectory()</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>命令</th>
+              <th>作用</th>
+              <th>是否创建新目录作用域</th>
+              <th>典型用途</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>`include(file.cmake)`</td>
+              <td>在当前作用域执行模块文件。</td>
+              <td>否</td>
+              <td>函数库、工具宏、平台检测。</td>
+            </tr>
+            <tr>
+              <td>`add_subdirectory(dir)`</td>
+              <td>进入子目录处理其 `CMakeLists.txt`。</td>
+              <td>是</td>
+              <td>项目模块、库、测试、第三方源码。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="deps">
+        <h2>9. 依赖：find_package 和 FetchContent</h2>
+
+        <h3>9.1 现代首选：导入 target</h3>
+        <pre><code class="language-cmake">find_package(ZLIB REQUIRED)
+target_link_libraries(mylib PRIVATE ZLIB::ZLIB)</code></pre>
+        <p>
+          `find_package()` 的理想结果是导入 target，例如 `ZLIB::ZLIB`、`fmt::fmt`、`Threads::Threads`。
+          这种 target 携带 include 目录、链接库、编译定义、平台差异等信息。
+          旧式变量如 `ZLIB_INCLUDE_DIRS`、`ZLIB_LIBRARIES` 仍常见，但优先用 target。
+        </p>
+
+        <h3>9.2 Config 模式与 Module 模式</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>模式</th>
+              <th>文件来源</th>
+              <th>特点</th>
+              <th>例子</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Config package</td>
+              <td>依赖项目自己安装的 `FooConfig.cmake`</td>
+              <td>通常更准确，知道自己的 target。</td>
+              <td>`find_package(fmt CONFIG REQUIRED)`</td>
+            </tr>
+            <tr>
+              <td>Find module</td>
+              <td>CMake 或当前项目提供的 `FindFoo.cmake`</td>
+              <td>通过猜路径找头文件和库，适合非 CMake-aware 依赖。</td>
+              <td>`find_package(OpenSSL REQUIRED)`</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          如果你明确知道依赖提供 Config package，用 `CONFIG` 能避免 CMake 先走 Find module 带来的歧义。
+          用户可通过 `CMAKE_PREFIX_PATH` 告诉 CMake 去额外前缀里找 package。
+        </p>
+        <pre><code class="language-bash">cmake -S . -B build -DCMAKE_PREFIX_PATH="/opt/fmt;/opt/llvm"</code></pre>
+
+        <h3>9.3 FetchContent：把依赖源码纳入本次配置</h3>
+        <pre><code class="language-cmake">include(FetchContent)
+
+FetchContent_Declare(
+  fmt
+  GIT_REPOSITORY https://github.com/fmtlib/fmt.git
+  GIT_TAG 11.2.0
+)
+FetchContent_MakeAvailable(fmt)
+
+target_link_libraries(mylib PRIVATE fmt::fmt)</code></pre>
+        <p>
+          `FetchContent` 在配置阶段获取并添加依赖源码，适合小到中等依赖或需要统一编译选项的场景。
+          但它也会让你的配置过程依赖网络、拉长配置时间，并让上游依赖选项与你的 cache 混在一起。
+        </p>
+
+        <h3>9.4 ExternalProject：真正外部构建</h3>
+        <p>
+          `ExternalProject_Add()` 通常用于 superbuild：外部依赖在独立构建树里下载、配置、构建、安装。
+          它不会自然地产生可直接 `target_link_libraries()` 的 target，通常需要配合导入 target 或安装前缀。
+        </p>
+        <div class="callout">
+          <strong>简单选择</strong>
+          依赖已安装且提供 CMake package：优先 `find_package(CONFIG)`。
+          依赖源码要随项目一起构建：考虑 `FetchContent`。
+          依赖构建系统复杂、必须隔离、需要先安装再消费：考虑 `ExternalProject` 或 vcpkg/conan 等包管理器。
+        </div>
+      </section>
+
+      <section id="install">
+        <h2>10. 安装、导出、包配置</h2>
+        <p>
+          一个 CMake 库写得好不好，往往要看它能不能被下游这样使用：
+        </p>
+        <pre><code class="language-cmake">find_package(mylib CONFIG REQUIRED)
+target_link_libraries(app PRIVATE mylib::mylib)</code></pre>
+        <p>
+          这要求你正确安装头文件、库文件、导出 target，并生成 `mylibConfig.cmake` 和版本文件。
+        </p>
+
+        <h3>10.1 GNUInstallDirs</h3>
+        <pre><code class="language-cmake">include(GNUInstallDirs)</code></pre>
+        <p>
+          它提供 `CMAKE_INSTALL_BINDIR`、`CMAKE_INSTALL_LIBDIR`、`CMAKE_INSTALL_INCLUDEDIR` 等平台友好的安装目录变量。
+          大型项目通常在 `project()` 之后 include 它，因为很多安装目录默认值依赖语言和平台初始化。
+        </p>
+
+        <h3>10.2 安装 target 和 header file set</h3>
+        <pre><code class="language-cmake">install(TARGETS mylib
+  EXPORT mylibTargets
+  FILE_SET public_headers
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)</code></pre>
+        <p>
+          `RUNTIME` 对应可执行文件和 Windows DLL，`LIBRARY` 对应 `.so`/`.dylib`，`ARCHIVE` 对应静态库和 Windows import library。
+        </p>
+
+        <h3>10.3 导出 targets</h3>
+        <pre><code class="language-cmake">install(EXPORT mylibTargets
+  NAMESPACE mylib::
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/mylib
+)</code></pre>
+        <p>
+          这会生成类似 `mylibTargets.cmake` 的文件，下游 include 后能得到 `mylib::mylib` 导入 target。
+        </p>
+
+        <h3>10.4 生成 Config 和 ConfigVersion</h3>
+        <pre><code class="language-cmake">include(CMakePackageConfigHelpers)
+
+configure_package_config_file(
+  cmake/mylibConfig.cmake.in
+  ${CMAKE_CURRENT_BINARY_DIR}/mylibConfig.cmake
+  INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/mylib
+)
+
+write_basic_package_version_file(
+  ${CMAKE_CURRENT_BINARY_DIR}/mylibConfigVersion.cmake
+  VERSION ${PROJECT_VERSION}
+  COMPATIBILITY SameMajorVersion
+)
+
+install(FILES
+  ${CMAKE_CURRENT_BINARY_DIR}/mylibConfig.cmake
+  ${CMAKE_CURRENT_BINARY_DIR}/mylibConfigVersion.cmake
+  DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/mylib
+)</code></pre>
+        <p>`cmake/mylibConfig.cmake.in` 可以很短：</p>
+        <pre><code class="language-cmake">@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+# find_dependency(fmt CONFIG) # 如果 mylib 的公共接口依赖 fmt
+
+include("${CMAKE_CURRENT_LIST_DIR}/mylibTargets.cmake")
+check_required_components(mylib)</code></pre>
+        <div class="callout good">
+          <strong>为什么用 configure_package_config_file()</strong>
+          官方推荐用它生成 package config，因为它会帮助你避免把构建机上的绝对路径硬编码进安装后的配置文件。
+          这就是“可重定位 package”的基础。
+        </div>
+      </section>
+
+      <section id="toolchain">
+        <h2>11. 工具链与交叉编译</h2>
+        <p>
+          工具链文件是 CMake 在启用语言之前读取的配置文件，用来告诉 CMake 目标平台、编译器、sysroot、查找规则等。
+        </p>
+        <pre><code class="language-cmake"># toolchains/arm-linux.cmake
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR arm)
+
+set(CMAKE_SYSROOT /opt/arm-sysroot)
+set(CMAKE_C_COMPILER /opt/toolchain/bin/arm-linux-gnueabihf-gcc)
+set(CMAKE_CXX_COMPILER /opt/toolchain/bin/arm-linux-gnueabihf-g++)
+
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)</code></pre>
+        <pre><code class="language-bash">cmake -S . -B build-arm --toolchain toolchains/arm-linux.cmake</code></pre>
+        <p>
+          官方文档特别提醒：toolchain 文件里通常不要用 `CMAKE_SOURCE_DIR` 和 `CMAKE_BINARY_DIR`，
+          因为 toolchain 也可能在 `try_compile()` 等内部项目上下文中被读取。需要定位 toolchain 文件自身目录时，
+          用 `CMAKE_CURRENT_LIST_DIR` 更稳。
+        </p>
+
+        <h3>11.1 project() 与编译器变量</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>变量</th>
+              <th>设置时机</th>
+              <th>含义</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>`CMAKE_CXX_COMPILER`</td>
+              <td>语言启用时确定</td>
+              <td>C++ 编译器路径。首次配置后进入 cache。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_CXX_COMPILER_ID`</td>
+              <td>探测编译器后</td>
+              <td>`GNU`、`Clang`、`AppleClang`、`MSVC` 等。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_CXX_COMPILER_VERSION`</td>
+              <td>探测编译器后</td>
+              <td>编译器版本。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_CROSSCOMPILING`</td>
+              <td>设置目标系统后</td>
+              <td>是否交叉编译。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_SYSTEM_NAME`</td>
+              <td>toolchain 或平台探测</td>
+              <td>目标系统名。</td>
+            </tr>
+            <tr>
+              <td>`CMAKE_HOST_SYSTEM_NAME`</td>
+              <td>平台探测</td>
+              <td>运行 CMake 的宿主系统名。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="presets">
+        <h2>12. Presets 与日常工作流</h2>
+        <p>
+          `CMakePresets.json` 用来把常见 configure/build/test 配置固化下来，适合团队共享和 CI。
+          `CMakeUserPresets.json` 用于个人本机设置，不应提交。
+        </p>
+        <pre><code class="language-json">{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "dev-debug",
+      "displayName": "Dev Debug",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "MYLIB_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "release",
+      "inherits": "dev-debug",
+      "displayName": "Release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "MYLIB_BUILD_TESTS": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "dev-debug",
+      "configurePreset": "dev-debug"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "dev-debug",
+      "configurePreset": "dev-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}</code></pre>
+        <pre><code class="language-bash">cmake --preset dev-debug
+cmake --build --preset dev-debug
+ctest --preset dev-debug</code></pre>
+        <p>
+          Presets 的价值不是“少敲几个参数”，而是减少团队成员之间的环境漂移。
+          当项目选项越来越多时，把推荐配置写成 preset 比写一段 README 命令更可靠。
+        </p>
+      </section>
+
+      <section id="large">
+        <h2>13. 大型项目实践</h2>
+        <p>
+          我查了几个大型工程的顶层 CMakeLists：LLVM、OpenCV、QtBase、Protobuf。它们写法不同，
+          但共同点很清楚：顶层文件不急着 `add_executable()`，而是先建立策略、选项、工具链、平台和依赖的边界。
+        </p>
+
+        <h3>13.1 LLVM：project() 前先算版本和策略，project() 后 include GNUInstallDirs</h3>
+        <p>
+          LLVM 顶层先设置最低版本、包含自己的 policy 模块、读取 LLVM 版本变量，然后调用：
+        </p>
+        <pre><code class="language-cmake">project(LLVM
+  VERSION ${LLVM_VERSION_MAJOR}.${LLVM_VERSION_MINOR}.${LLVM_VERSION_PATCH}
+  LANGUAGES C CXX ASM)</code></pre>
+        <p>
+          随后才 `include(GNUInstallDirs)`，并设置 C++ 标准、默认构建类型、项目列表、runtimes、ccache、Python、平台特性等。
+          这说明大型工程把 `project()` 看作“语言和平台初始化点”，不是简单项目名。
+        </p>
+
+        <h3>13.2 OpenCV：project() 前防止源码内构建，设置默认构建类型和平台准备</h3>
+        <p>
+          OpenCV 顶层很早就检查 `CMAKE_SOURCE_DIR` 和 `CMAKE_BINARY_DIR` 是否相同，禁止 in-source build。
+          它还在 `project(OpenCV CXX C)` 之前设置默认构建类型、PIC、平台 bootstrap hook。
+          这代表一种大型工程常见思路：在启用语言之前，先把会影响语言探测和平台行为的变量准备好。
+        </p>
+
+        <h3>13.3 QtBase：明确注释 toolchain 会在 project() 时加载</h3>
+        <p>
+          QtBase 顶层在 `project(QtBase VERSION ... LANGUAGES CXX C)` 附近明确写到，这个调用会加载提供的 CMake toolchain 文件。
+          它还在 `project()` 后按平台启用 ASM。这和官方文档相吻合：第一次 `project()` 是 toolchain 和语言启用的关键节点。
+        </p>
+
+        <h3>13.4 Protobuf：用版本范围管理 policy，选项集中声明</h3>
+        <p>
+          Protobuf 使用了 `cmake_minimum_required(VERSION 3.16...3.26)` 这种版本范围写法，
+          然后 `project(protobuf C CXX)`，再集中声明大量 `protobuf_*` 选项。
+          它还根据选项之间的依赖关系主动报错或修正，例如关闭某个核心库时要求同步关闭相关测试、工具和示例。
+        </p>
+
+        <h3>13.5 可以提炼出的规则</h3>
+        <ul class="checklist">
+          <li>顶层 CMakeLists 负责政策、选项、平台、依赖入口，不负责塞满所有源码细节。</li>
+          <li>`project()` 前只放真正必须早于语言启用的东西：最低版本、policy、toolchain 相关准备、in-source 防护、少量版本计算。</li>
+          <li>`project()` 后再做依赖查找、GNUInstallDirs、语言特性、目标创建和安装导出。</li>
+          <li>大项目选项要有前缀，并验证选项组合的合法性。</li>
+          <li>子目录通过 target 连接，而不是靠父目录全局变量暗中影响。</li>
+          <li>对外提供 namespace target，例如 `LLVM` 生态的目标、`Qt6::Core`、`protobuf::libprotobuf` 这类形式。</li>
+        </ul>
+      </section>
+
+      <section id="template">
+        <h2>14. 推荐工程模板</h2>
+        <p>
+          下面是一套比较稳的 C++ 库项目骨架，适合独立构建，也适合被父项目通过 `add_subdirectory()` 使用。
+        </p>
+
+        <h3>14.1 目录结构</h3>
+        <pre><code class="language-text">mylib/
+  CMakeLists.txt
+  CMakePresets.json
+  cmake/
+    mylibConfig.cmake.in
+  include/
+    mylib/
+      mylib.hpp
+      version.hpp.in
+  src/
+    mylib.cpp
+  tests/
+    CMakeLists.txt
+    test_mylib.cpp</code></pre>
+
+        <h3>14.2 顶层 CMakeLists.txt</h3>
+        <pre><code class="language-cmake">cmake_minimum_required(VERSION 3.23...3.31)
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+  message(FATAL_ERROR "In-source builds are not allowed. Use: cmake -S . -B build")
+endif()
+
+project(mylib
+  VERSION 1.0.0
+  DESCRIPTION "A modern CMake library example"
+  HOMEPAGE_URL "https://example.com/mylib"
+  LANGUAGES CXX
+)
+
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
+option(MYLIB_BUILD_TESTS "Build mylib tests" ${PROJECT_IS_TOP_LEVEL})
+option(MYLIB_INSTALL "Install mylib" ${PROJECT_IS_TOP_LEVEL})
+
+add_library(mylib)
+add_library(mylib::mylib ALIAS mylib)
+
+target_sources(mylib
+  PRIVATE
+    src/mylib.cpp
+  PUBLIC
+    FILE_SET public_headers
+    TYPE HEADERS
+    BASE_DIRS include
+    FILES
+      include/mylib/mylib.hpp
+)
+
+configure_file(
+  include/mylib/version.hpp.in
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/mylib/version.hpp
+  @ONLY
+)
+
+target_sources(mylib
+  PUBLIC
+    FILE_SET generated_headers
+    TYPE HEADERS
+    BASE_DIRS ${CMAKE_CURRENT_BINARY_DIR}/generated
+    FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/mylib/version.hpp
+)
+
+target_compile_features(mylib PUBLIC cxx_std_17)
+
+target_include_directories(mylib
+  PUBLIC
+    $&lt;BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include&gt;
+    $&lt;BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated&gt;
+    $&lt;INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}&gt;
+)
+
+if(MYLIB_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()
+
+if(MYLIB_INSTALL)
+  install(TARGETS mylib
+    EXPORT mylibTargets
+    FILE_SET public_headers DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    FILE_SET generated_headers DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  )
+
+  install(EXPORT mylibTargets
+    NAMESPACE mylib::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/mylib
+  )
+
+  configure_package_config_file(
+    cmake/mylibConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/mylibConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/mylib
+  )
+
+  write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/mylibConfigVersion.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+  )
+
+  install(FILES
+    ${CMAKE_CURRENT_BINARY_DIR}/mylibConfig.cmake
+    ${CMAKE_CURRENT_BINARY_DIR}/mylibConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/mylib
+  )
+endif()</code></pre>
+
+        <h3>14.3 tests/CMakeLists.txt</h3>
+        <pre><code class="language-cmake">add_executable(mylib_tests test_mylib.cpp)
+target_link_libraries(mylib_tests PRIVATE mylib::mylib)
+target_compile_features(mylib_tests PRIVATE cxx_std_17)
+
+add_test(NAME mylib_tests COMMAND mylib_tests)</code></pre>
+
+        <h3>14.4 cmake/mylibConfig.cmake.in</h3>
+        <pre><code class="language-cmake">@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/mylibTargets.cmake")
+check_required_components(mylib)</code></pre>
+      </section>
+
+      <section id="debug">
+        <h2>15. 调试与排错</h2>
+
+        <h3>15.1 看变量</h3>
+        <pre><code class="language-cmake">message(STATUS "PROJECT_NAME=${PROJECT_NAME}")
+message(STATUS "PROJECT_SOURCE_DIR=${PROJECT_SOURCE_DIR}")
+message(STATUS "CMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}")
+message(STATUS "CMAKE_CXX_COMPILER_ID=${CMAKE_CXX_COMPILER_ID}")</code></pre>
+        <p>命令行也可以看 cache：</p>
+        <pre><code class="language-bash">cmake -S . -B build -LAH
+cmake -S . -B build --trace-expand
+cmake -S . -B build --debug-find</code></pre>
+
+        <h3>15.2 看 target 属性</h3>
+        <pre><code class="language-cmake">get_target_property(_incs mylib INTERFACE_INCLUDE_DIRECTORIES)
+message(STATUS "mylib interface includes: ${_incs}")
+
+get_target_property(_links mylib INTERFACE_LINK_LIBRARIES)
+message(STATUS "mylib interface links: ${_links}")</code></pre>
+
+        <h3>15.3 导出 compile_commands.json</h3>
+        <pre><code class="language-bash">cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON</code></pre>
+        <p>
+          对 Ninja 和 Makefile generator，这会生成 `build/compile_commands.json`，便于 clangd、clang-tidy、手动检查实际编译命令。
+        </p>
+
+        <h3>15.4 重新配置还是清 cache</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>情况</th>
+              <th>做法</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>改了普通 CMakeLists 逻辑</td>
+              <td>直接重新 `cmake -S . -B build`。</td>
+            </tr>
+            <tr>
+              <td>改了编译器、toolchain、生成器</td>
+              <td>新建 build 目录更稳。</td>
+            </tr>
+            <tr>
+              <td>cache 选项混乱</td>
+              <td>用 `cmake -U PATTERN` 清特定 cache，或删除 build 目录。</td>
+            </tr>
+            <tr>
+              <td>find_package 找错版本</td>
+              <td>检查 `CMAKE_PREFIX_PATH`、`&lt;Package&gt;_DIR`、`--debug-find` 输出。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="pitfalls">
+        <h2>16. 常见坑</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>坑</th>
+              <th>表现</th>
+              <th>推荐做法</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>在 `project()` 后改编译器</td>
+              <td>变量看似变了，实际 generator 仍用旧编译器，或配置报错。</td>
+              <td>用 `--toolchain`、preset、环境变量或全新 build 目录。</td>
+            </tr>
+            <tr>
+              <td>全局 `include_directories()`</td>
+              <td>无关 target 获得 include 路径，依赖关系失真。</td>
+              <td>用 `target_include_directories()`。</td>
+            </tr>
+            <tr>
+              <td>全局拼 `CMAKE_CXX_FLAGS`</td>
+              <td>编译器、配置、target 混在一起，导出信息缺失。</td>
+              <td>用 `target_compile_options()`、`target_compile_features()`。</td>
+            </tr>
+            <tr>
+              <td>公共头文件依赖没写 PUBLIC</td>
+              <td>库本身能编，消费者 include 时失败。</td>
+              <td>公共 ABI 或公共头依赖用 `PUBLIC`。</td>
+            </tr>
+            <tr>
+              <td>安装导出带源码绝对路径</td>
+              <td>下游机器找不到 `/home/me/project/include`。</td>
+              <td>include 目录用 `BUILD_INTERFACE` / `INSTALL_INTERFACE`。</td>
+            </tr>
+            <tr>
+              <td>把 `CMAKE_BUILD_TYPE` 用在多配置 generator</td>
+              <td>Visual Studio、Xcode、Ninja Multi-Config 下无效或误导。</td>
+              <td>构建时用 `--config Debug`，target 属性中用 `$&lt;CONFIG:Debug&gt;`。</td>
+            </tr>
+            <tr>
+              <td>依赖只用旧式变量</td>
+              <td>漏掉平台链接选项或传递依赖。</td>
+              <td>优先链接导入 target，如 `Foo::Foo`。</td>
+            </tr>
+            <tr>
+              <td>子项目默认构建测试和安装</td>
+              <td>父项目引入依赖后构建一堆不需要的目标。</td>
+              <td>默认值用 `${PROJECT_IS_TOP_LEVEL}`。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>16.1 最后给一份心智清单</h3>
+        <ul class="checklist">
+          <li>先问：这是配置时信息，还是构建时信息？</li>
+          <li>再问：这是当前 target 私有信息，还是消费者也需要？</li>
+          <li>再问：这个路径在构建树和安装树里是否一样？</li>
+          <li>再问：这个选项是否应该进入 cache 给用户改？</li>
+          <li>再问：这个项目被 `add_subdirectory()` 使用时是否仍然礼貌？</li>
+          <li>最后问：下游能不能只靠 `find_package()` 和一个 namespaced target 使用它？</li>
+        </ul>
+      </section>
+
+      <section id="sources">
+        <h2>参考来源</h2>
+        <p>
+          本文以官方文档为准，并用大型开源项目的顶层 CMakeLists 观察真实工程习惯。链接如下：
+        </p>
+        <ul>
+          <li><a href="https://cmake.org/cmake/help/latest/command/project.html">CMake `project()` 官方文档</a></li>
+          <li><a href="https://cmake.org/cmake/help/latest/command/cmake_minimum_required.html">CMake `cmake_minimum_required()` 官方文档</a></li>
+          <li><a href="https://cmake.org/cmake/help/latest/manual/cmake-language.7.html">CMake Language Manual</a></li>
+          <li><a href="https://cmake.org/cmake/help/latest/manual/cmake-buildsystem.7.html">CMake Buildsystem Manual</a></li>
+          <li><a href="https://cmake.org/cmake/help/latest/manual/cmake-packages.7.html">CMake Packages Manual</a></li>
+          <li><a href="https://cmake.org/cmake/help/latest/module/CMakePackageConfigHelpers.html">CMakePackageConfigHelpers</a></li>
+          <li><a href="https://cmake.org/cmake/help/latest/manual/cmake-toolchains.7.html">CMake Toolchains Manual</a></li>
+          <li><a href="https://cmake.org/cmake/help/latest/manual/cmake-presets.7.html">CMake Presets Manual</a></li>
+          <li><a href="https://github.com/llvm/llvm-project/blob/main/llvm/CMakeLists.txt">LLVM 顶层 CMakeLists.txt</a></li>
+          <li><a href="https://github.com/opencv/opencv/blob/4.x/CMakeLists.txt">OpenCV 顶层 CMakeLists.txt</a></li>
+          <li><a href="https://github.com/qt/qtbase/blob/dev/CMakeLists.txt">QtBase 顶层 CMakeLists.txt</a></li>
+          <li><a href="https://github.com/protocolbuffers/protobuf/blob/main/CMakeLists.txt">Protobuf 顶层 CMakeLists.txt</a></li>
+        </ul>
+        <p class="small">
+          注：CMake latest 文档会随版本更新。本文核对时页面显示为 CMake 4.3.3 文档；如果你的项目固定在较老版本，
+          请以该版本文档为准检查命令和 policy 行为。
+        </p>
+      </section>
+    </main>
+  </div>
+  <script>
+    (() => {
+      const skip = new Set(["CODE", "PRE", "SCRIPT", "STYLE", "TEXTAREA"]);
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          if (!node.nodeValue.includes("`")) return NodeFilter.FILTER_REJECT;
+          for (let el = node.parentElement; el; el = el.parentElement) {
+            if (skip.has(el.tagName)) return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+
+      for (const node of nodes) {
+        const text = node.nodeValue;
+        const frag = document.createDocumentFragment();
+        let last = 0;
+        const re = /`([^`\n]+)`/g;
+        let match;
+        while ((match = re.exec(text))) {
+          frag.append(document.createTextNode(text.slice(last, match.index)));
+          const code = document.createElement("code");
+          code.textContent = match[1];
+          frag.append(code);
+          last = match.index + match[0].length;
+        }
+        frag.append(document.createTextNode(text.slice(last)));
+        node.replaceWith(frag);
+      }
+    })();
+  </script>
+</body>
+</html>
